@@ -163,7 +163,7 @@ function Hub.new(options)
     local header=layer(panel,offset(0,0),dim(1,0,0,62))
     local badge=block(header,offset(16,12),offset(38,38),ink,12)
     mark(badge,offset(5,4),28)
-    label(header,"Sincerity Hub",offset(64,12),offset(159,22),18,"text",true)
+    label(header,options.Title or "Sincerity Hub",offset(64,12),dim(1,-162,0,22),18,"text",true)
     label(header,"made by rayware",offset(65,34),offset(155,16),11,"sub")
     button(header,"−",dim(1,-91,0,14),offset(34,34),"field","text",function() hub:Minimize() end).TextSize=21
     button(header,"×",dim(1,-50,0,14),offset(34,34),"field","text",function() hub:Close() end).TextSize=21
@@ -209,7 +209,166 @@ function Hub.new(options)
     on(screen:GetPropertyChangedSignal("AbsoluteSize"),resize)
     resize()
     local keyButton
+    local function row(t,h)
+        local box=block(t.Page,offset(0,0),dim(1,-4,0,h),"card",13,true)
+        return box
+    end
+    local function title(box,name,right)
+        return label(box,name,offset(15,0),dim(1,-right,1,0),14,"text",true)
+    end
+    local function register(id,initial,validate,draw,callback)
+        assert(type(id)=="string" and #id>0 and not controls[id],"Unique control id required")
+        assert(validate(initial),"Invalid initial value")
+        local c={value=initial,validate=validate,draw=draw}
+        function c:Set(value,silent)
+            assert(validate(value),"Invalid value for "..id)
+            local changed=self.value~=value
+            self.value=value
+            draw(value)
+            if changed and callback and not silent then task.spawn(callback,value) end
+        end
+        function c:Get() return self.value end
+        controls[id]=c
+        draw(initial)
+        return c
+    end
+    local shortcuts={}
+    local capture
+    local function cancelCapture()
+        if capture then capture.draw(capture:Get()) capture=nil end
+    end
+    local function validKey(v)
+        if type(v)~="string" then return false end
+        local ok,k=pcall(function() return Enum.KeyCode[v] end)
+        return ok and k~=nil and k~=Enum.KeyCode.Unknown and k~=Enum.KeyCode.Escape and k.Value>0 and k.Value<1000
+    end
+    function hub:GetControl(id) return controls[id] end
+    function hub:CreateTab(name,symbol)
+        if type(name)=="table" then return self:Tab(name.Name,name.Icon,name.Order) end
+        return self:Tab(name,symbol)
+    end
+    local function attach(t,path)
+        local function id(o) return o.Id or (path.."/"..o.Name) end
+        function t:CreateSection(name)
+            if type(name)=="table" then name=name.Name end
+            local group=layer(self.Page,offset(0,0),dim(1,0,0,0))
+            group.AutomaticSize=Enum.AutomaticSize.Y
+            list(group,9)
+            local section=setmetatable({Page=group},{__index=self})
+            section:Section(name)
+            attach(section,path.."/"..name)
+            return section
+        end
+        function t:CreateParagraph(o) return self:Text(o.Name or o.Title,o.Text or o.Content or "") end
+        function t:CreateButton(o) return self:Button(o.Name,o.Callback) end
+        function t:CreateToggle(o) return self:Toggle(id(o),o.Name,o.Default or false,o.Callback) end
+        function t:CreateSlider(o)
+            local lo,hi=o.Min or 0,o.Max or 100
+            return self:Slider(id(o),o.Name,lo,hi,o.Default or lo,o.Callback)
+        end
+        function t:CreateDropdown(o)
+            local values=o.Options
+            assert(type(values)=="table" and #values>0,"Options required")
+            local box=row(self,56)
+            box.ClipsDescendants=true
+            title(box,o.Name,157).Size=dim(1,-157,0,56)
+            local open=false
+            local choices=scroll(box)
+            choices.Position=offset(8,56)
+            choices.Size=dim(1,-16,0,math.min(4,#values)*41)
+            list(choices,4)
+            local function expand(v)
+                open=v
+                tween(box,{Size=dim(1,-4,0,v and 64+math.min(4,#values)*41 or 56)},.25)
+            end
+            local picker=button(box,"",dim(1,-144,0,9),offset(132,38),"field","text",function() expand(not open) end)
+            local c=register(id(o),o.Default or values[1],function(v)
+                return type(v)=="string" and table.find(values,v)~=nil
+            end,function(v) picker.Text=v.."   ▾" end,o.Callback)
+            for _,v in ipairs(values) do
+                button(choices,v,offset(0,0),dim(1,-6,0,37),"field","text",function()
+                    c:Set(v)
+                    expand(false)
+                end)
+            end
+            return c
+        end
+        function t:CreateInput(o)
+            local box=row(self,86)
+            title(box,o.Name,30).Size=dim(1,-30,0,36)
+            local input=round(make("TextBox",box,{Size=dim(1,-24,0,38),Position=offset(12,36),Text="",
+                PlaceholderText=o.Placeholder or "",Font=regular,TextSize=14,ClearTextOnFocus=false,BorderSizePixel=0}),9)
+            paint(input,"BackgroundColor3","field")
+            paint(input,"TextColor3","text")
+            paint(input,"PlaceholderColor3","sub")
+            local c=register(id(o),o.Default or "",function(v) return type(v)=="string" and #v<=math.min(256,o.MaxLength or 256) end,
+                function(v) input.Text=v end,o.Callback)
+            input.FocusLost:Connect(function()
+                if c.validate(input.Text) then c:Set(input.Text) else input.Text=c:Get() end
+            end)
+            return c
+        end
+        function t:CreateKeybind(o)
+            local box=row(self,56)
+            title(box,o.Name,152)
+            local c
+            local pick=button(box,"",dim(1,-135,0,9),offset(122,38),"field","text",function()
+                cancelCapture()
+                capture=c
+                c.prompt()
+            end)
+            c=register(id(o),o.Default or "F2",validKey,function(v) pick.Text=v end,o.OnChanged)
+            c.prompt=function() pick.Text="Press a key" end
+            table.insert(shortcuts,{control=c,action=o.Callback})
+            return c
+        end
+        function t:CreateColorPicker(o)
+            local box=row(self,56)
+            box.ClipsDescendants=true
+            title(box,o.Name,145).Size=dim(1,-145,0,56)
+            local open=false
+            local swatch=button(box,"",dim(1,-129,0,10),offset(116,36),gold,ink,function()
+                open=not open
+                tween(box,{Size=dim(1,-4,0,open and 193 or 56)})
+            end)
+            local bars,bytes={},{}
+            local c
+            for i,ch in ipairs({"R","G","B"}) do
+                local y=58+(i-1)*43
+                label(box,ch,offset(16,y),offset(20,36),13,"sub",true)
+                local track=block(box,offset(44,y+15),dim(1,-69,0,6),"field",3)
+                local fill=block(track,offset(0,0),full,({rgb("F56A61"),rgb("51BF83"),rgb("659CFF")})[i],3)
+                block(fill,dim(1,-8,.5,-8),offset(16,16),white,9,true)
+                bars[i]=fill
+                local hit=make("TextButton",box,{Text="",BackgroundTransparency=1,Position=offset(34,y),Size=dim(1,-46,0,36)})
+                hit.InputBegan:Connect(function(input)
+                    if input.UserInputType~=Enum.UserInputType.Touch and input.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+                    local function update(x)
+                        local v=math.round(math.clamp((x-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)*255)
+                        if bytes[i]==v then return end
+                        bytes[i]=v
+                        c:Set(string.format("#%02X%02X%02X",bytes[1],bytes[2],bytes[3]))
+                    end
+                    drag={input=input,update=update}
+                    update(input.Position.X)
+                end)
+            end
+            c=register(id(o),o.Default or "#FFCE60",function(v)
+                return type(v)=="string" and v:match("^#%x%x%x%x%x%x$")~=nil
+            end,function(v)
+                for i=1,3 do
+                    bytes[i]=tonumber(v:sub(2*i,2*i+1),16)
+                    bars[i].Size=dim(bytes[i]/255,0,1,0)
+                end
+                swatch.BackgroundColor3=rgb(v:sub(2))
+                swatch.TextColor3=(bytes[1]*.299+bytes[2]*.587+bytes[3]*.114>145) and ink or white
+                swatch.Text=v
+            end,o.Callback)
+            return c
+        end
+    end
     local function motion(open)
+        cancelCapture()
         if not alive or starting then return end
         serial=serial+1
         local id=serial
@@ -242,6 +401,7 @@ function Hub.new(options)
         task.delay(.25,function() if alive then hub:Destroy() end end)
     end
     local function selectTab(t)
+        cancelCapture()
         if active==t then return end
         if active then active.Page.Visible=false end
         if binding then binding=false keyButton.Text=key.Name end
@@ -254,29 +414,6 @@ function Hub.new(options)
         t.Page.Position=offset(0,12)
         t.Page.Visible=true
         tween(t.Page,{Position=offset(0,0)},.36)
-    end
-    local function row(t,h)
-        local box=block(t.Page,offset(0,0),dim(1,-4,0,h),"card",13,true)
-        return box
-    end
-    local function title(box,name,right)
-        return label(box,name,offset(15,0),dim(1,-right,1,0),14,"text",true)
-    end
-    local function register(id,initial,validate,draw,callback)
-        assert(type(id)=="string" and #id>0 and not controls[id],"Unique control id required")
-        assert(validate(initial),"Invalid initial value")
-        local c={value=initial,validate=validate,draw=draw}
-        function c:Set(value,silent)
-            assert(validate(value),"Invalid value for "..id)
-            local changed=self.value~=value
-            self.value=value
-            draw(value)
-            if changed and callback and not silent then task.spawn(callback,value) end
-        end
-        function c:Get() return self.value end
-        controls[id]=c
-        draw(initial)
-        return c
     end
     function hub:Tab(name,symbol,order)
         local t={Resizers={},Width=math.max(112,Text:GetTextSize(name,13,bold,Vector2.new(1000,40)).X+61)}
@@ -295,10 +432,10 @@ function Hub.new(options)
         table.insert(tabs,t)
         function t:Select() selectTab(t) end
         function t:Section(text)
-            return label(t.Page,text,offset(0,0),dim(1,-5,0,26),15,"accent",true)
+            return label(self.Page,text,offset(0,0),dim(1,-5,0,26),15,"accent",true)
         end
         function t:Text(name,detail)
-            local box=row(t,68)
+            local box=row(self,68)
             label(box,name,offset(15,9),dim(1,-30,0,22),14,"text",true)
             local copy=label(box,detail,offset(15,33),dim(1,-30,0,24),13,"sub")
             copy.TextWrapped=true
@@ -313,14 +450,21 @@ function Hub.new(options)
             return {
                 Set=function(_,v) copy.Text=v resize() end,
                 Visible=function(_,v) box.Visible=v end,
+                Color=function(_,hex)
+                    assert(hex:match("^#%x%x%x%x%x%x$"),"Expected #RRGGBB")
+                    for i,r in ipairs(colors) do
+                        if r[1]==copy then table.remove(colors,i) break end
+                    end
+                    copy.TextColor3=rgb(hex:sub(2))
+                end,
                 Size=function(_,n) copy.TextSize=n resize() end,
             }
         end
         function t:Button(name,callback)
-            return button(t.Page,name,offset(0,0),dim(1,-4,0,44),"field","text",callback)
+            return button(self.Page,name,offset(0,0),dim(1,-4,0,44),"field","text",callback)
         end
         function t:Toggle(id,name,default,callback)
-            local box=row(t,54)
+            local box=row(self,54)
             title(box,name,84)
             local c
             local track=button(box,"",dim(1,-62,.5,-13),offset(46,26),gold,ink,function() c:Set(not c.value) end)
@@ -334,7 +478,7 @@ function Hub.new(options)
         end
         function t:Slider(id,name,lo,hi,default,callback)
             assert(hi>lo and lo%1==0 and hi%1==0)
-            local box=row(t,76)
+            local box=row(self,76)
             label(box,name,offset(16,7),dim(1,-100,0,27),14,"text",true)
             local number=label(box,"",dim(1,-86,0,7),offset(70,27),14,"accent",true,Enum.TextXAlignment.Right)
             local line=block(box,offset(20,50),dim(1,-40,0,6),"field",4)
@@ -358,7 +502,7 @@ function Hub.new(options)
             return c
         end
         function t:Choice(id,name,choices,default,callback)
-            local box=row(t,58)
+            local box=row(self,58)
             title(box,name,157)
             local c
             local b=button(box,"",dim(1,-145,0,10),offset(132,38),"field","text",function()
@@ -367,6 +511,7 @@ function Hub.new(options)
             c=register(id,default,function(v) return table.find(choices,v)~=nil end,function(v) b.Text=v.."   ›" end,callback)
             return c
         end
+        attach(t,name)
         if first then selectTab(t) else b.BackgroundTransparency=1 t.Dot.BackgroundTransparency=1 end
         resize()
         return t
@@ -377,6 +522,53 @@ function Hub.new(options)
         end
     end)
     on(UIS.InputEnded,function(i) if drag and drag.input==i then drag=nil end end)
+    local toast=block(screen,dim(.5,0,1,100),offset(280,74),"card",14,true)
+    toast.AnchorPoint=Vector2.new(.5,1)
+    toast.Visible=false
+    local toastTitle=label(toast,"",offset(14,9),offset(251,21),14,"accent",true)
+    local toastBody=label(toast,"",offset(14,31),offset(251,35),13,"text")
+    toastBody.TextWrapped=true
+    local ticket=0
+    function hub:Notify(o)
+        ticket=ticket+1
+        local id=ticket
+        toastTitle.Text=o.Title or "Sincerity"
+        toastBody.Text=o.Content or o.Text or ""
+        toast.Visible=true
+        tween(toast,{Position=dim(.5,0,1,-14)},.32)
+        task.delay(o.Duration or 3,function()
+            if not alive or id~=ticket then return end
+            tween(toast,{Position=dim(.5,0,1,100)},.24)
+            task.delay(.25,function() if alive and id==ticket then toast.Visible=false end end)
+        end)
+    end
+    local shade=make("TextButton",panel,{Size=full,Text="",BackgroundColor3=ink,AutoButtonColor=false,
+        BorderSizePixel=0,BackgroundTransparency=.35,Visible=false,ZIndex=10})
+    local modal=block(shade,dim(.5,0,.5,0),offset(264,174),"card",15,true)
+    modal.AnchorPoint=center
+    local heading=label(modal,"",offset(15,12),offset(234,26),16,"text",true)
+    local message=label(modal,"",offset(15,41),offset(234,68),13,"sub")
+    message.TextWrapped=true
+    local answer
+    local function dismiss(value)
+        local fn=answer
+        answer=nil
+        shade.Visible=false
+        if fn then task.spawn(fn,value) end
+    end
+    button(modal,"Cancel",offset(14,120),offset(113,40),"field","text",function() dismiss(false) end)
+    button(modal,"Confirm",offset(137,120),offset(113,40),gold,ink,function() dismiss(true) end)
+    function hub:Dialog(o)
+        cancelCapture()
+        drag=nil
+        heading.Text=o.Title or "Confirm"
+        message.Text=o.Content or o.Text or ""
+        answer=o.Callback
+        shade.Visible=true
+        modal.Position=dim(.5,0,.5,10)
+        tween(modal,{Position=dim(.5,0,.5,0)})
+        if not shown then self:Open() end
+    end
     local home=hub:Tab("Sincerity","home",0)
     function hub:Home() home:Select() nav.CanvasPosition=Vector2.zero end
     local hero=row(home,144)
@@ -429,6 +621,7 @@ function Hub.new(options)
     local keyRow=row(settings,60)
     title(keyRow,"Menu key",150)
     keyButton=button(keyRow,key.Name,dim(1,-133,0,10),offset(120,40),"field","text",function()
+        cancelCapture()
         binding=true
         keyButton.Text="Press a key"
     end)
@@ -440,10 +633,23 @@ function Hub.new(options)
     end
     on(UIS.InputBegan,function(i,processed)
         if starting or UIS:GetFocusedTextBox() or i.UserInputType~=Enum.UserInputType.Keyboard then return end
-        if binding then
+        if shade.Visible and shown then
+            if i.KeyCode==Enum.KeyCode.Escape then dismiss(false) end
+            return
+        end
+        if capture then
+            local target=capture
+            cancelCapture()
+            if not processed and validKey(i.KeyCode.Name) then target:Set(i.KeyCode.Name) end
+        elseif binding then
             if i.KeyCode==Enum.KeyCode.Escape then setKey(key)
             elseif not processed and i.KeyCode~=Enum.KeyCode.Unknown then setKey(i.KeyCode) end
-        elseif not processed and i.KeyCode==key then hub:Toggle() end
+        elseif not processed and i.KeyCode==key then hub:Toggle()
+        elseif not processed then
+            for _,entry in ipairs(shortcuts) do
+                if entry.action and entry.control:Get()==i.KeyCode.Name then task.spawn(entry.action) end
+            end
+        end
     end)
     settings:Toggle("hub.metrics","Show FPS and ping",true,function(v)
         if not alive then return end
@@ -598,6 +804,10 @@ function Hub.new(options)
     end)
     return hub
 end
+function Hub:CreateWindow(options)
+    return Hub.new(options)
+end
+
 -- Icon artwork (32 x 32). Dots are transparent, # is opaque.
 local function mask(rows)
     return (rows:gsub("%s", ""):gsub("%.", "0"):gsub("#", "f"))
