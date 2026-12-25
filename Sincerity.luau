@@ -748,15 +748,59 @@ function Hub.new(options)
         cover.Size=dim(1,-4,0,math.round((w-12)*.31))
     end
     table.insert(home.Resizers,fitCover)
-    local function revealBanner()
-        if alive and poster.IsLoaded and fallback.Visible then
-            fallback.Visible=false
-            tween(poster,{ImageTransparency=0},.36)
+    do
+        local pending=true
+        local function reveal()
+            if alive and fallback.Visible then
+                fallback.Visible=false
+                tween(poster,{ImageTransparency=0},.36)
+            end
+        end
+        local function useAsset(id)
+            if not alive or not pending then return end
+            pending=false
+            poster.ImageTransparency=.99
+            poster.Image=id
+            local function loaded()
+                if alive and poster.IsLoaded then reveal() end
+            end
+            on(poster:GetPropertyChangedSignal("IsLoaded"),loaded)
+            loaded()
+        end
+        if options.BannerImage then
+            useAsset(options.BannerImage)
+        else
+            local function backup()
+                useAsset("rbxassetid://110177626924702")
+            end
+            task.delay(8,backup)
+            task.spawn(function()
+                local image
+                local ok=pcall(function()
+                    local raw=game:HttpGet("https://raw.githubusercontent.com/feath3red/Sincerity-Hub/refs/heads/main/assets/banner.b64")
+                    if not alive or not pending then return end
+                    local codec=game:GetService("EncodingService")
+                    local data=codec:Base64Decode(buffer.fromstring((raw:gsub("%s",""))))
+                    local format=Enum.CompressionAlgorithm.Zstd
+                    assert(codec:GetDecompressedBufferSize(data,format)==512*288*4)
+                    local pixels=codec:DecompressBuffer(data,format)
+                    local size=Vector2.new(512,288)
+                    image=game:GetService("AssetService"):CreateEditableImage({Size=size})
+                    image:WritePixelsBuffer(Vector2.zero,size,pixels)
+                    if not alive or not pending then return end
+                    poster.ImageContent=Content.fromObject(image)
+                end)
+                if not ok or not alive or not pending then
+                    if image then image:Destroy() end
+                    if not ok then backup() end
+                    return
+                end
+                pending=false
+                images._banner=image
+                reveal()
+            end)
         end
     end
-    on(poster:GetPropertyChangedSignal("IsLoaded"),revealBanner)
-    poster.Image=options.BannerImage or "rbxassetid://110177626924702"
-    revealBanner()
     local social=layer(home.Page,offset(0,0),dim(1,-4,0,44))
     local linksList={
         {"Discord","discord","https://discord.gg/zCgffKbYah"},
