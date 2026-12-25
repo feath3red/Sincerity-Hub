@@ -44,8 +44,8 @@ local rgb = Color3.fromHex
 local white, ink, gold = rgb("FFFFFF"), rgb("20190D"), rgb("FFCE60")
 local logo = "rbxassetid://137317238580464"
 local themes = {
-    Halo = {bg="FFF7DF", rail="FFF0C3", card="FFFCF2", line="E7D7AB", text="2E2412", sub="75633D", accent="93600A", field="F7EAC8", wash="FFE29D"},
-    Noir = {bg="151514", rail="10100F", card="201F1C", line="38352C", text="FFF7E6", sub="C3BAA5", accent="FFDC8A", field="302D25", wash="46351A"},
+    Halo = {flurry="E6AD4A",winterGlow="FFDC84",distant="EAC885",snowbank="FFFFFF",flake="FFFFFF", bg="FFF7DF", rail="FFF0C3", card="FFFCF2", line="E7D7AB", text="2E2412", sub="75633D", accent="93600A", field="F7EAC8", wash="FFE29D"},
+    Noir = {flurry="FFD274",winterGlow="48331D",distant="55422F",snowbank="80725D",flake="FFF3D9", bg="151514", rail="10100F", card="201F1C", line="38352C", text="FFF7E6", sub="C3BAA5", accent="FFDC8A", field="302D25", wash="46351A"},
 }
 local function make(kind,parent,props)
     local obj=Instance.new(kind)
@@ -191,6 +191,119 @@ function Hub.new(options)
     local panel=round(make("CanvasGroup",shell,{Size=full,BorderSizePixel=0,GroupTransparency=1}),21)
     paint(panel,"BackgroundColor3","bg")
     paint(make("UIStroke",panel,{Thickness=1.3}),"Color","line")
+    -- The cap lives outside the panel's clipping rectangle.
+    local hat=make("CanvasGroup",shell,{Name="WinterCap",Size=offset(140,106),
+        BackgroundTransparency=1,GroupTransparency=1,BorderSizePixel=0,ZIndex=4})
+    local hatScale=make("UIScale",hat)
+    local function wool(x,y,w,h,r,angle,col,alpha)
+        local p=block(hat,offset(x,y),offset(w,h),rgb(col),r)
+        p.AnchorPoint=center
+        p.Rotation=angle
+        p.BackgroundTransparency=alpha or 0
+        return p
+    end
+    -- Folded red crown, satin highlights and a shaded underside.
+    wool(40,42,27,64,14,39,"941633")
+    wool(44,34,32,55,16,50,"CE1E3D")
+    wool(69,39,66,52,25,18,"BE1A35")
+    wool(80,48,67,48,18,23,"BE1A35")
+    wool(76,46,57,58,18,-16,"E52C40")
+    wool(67,36,55,44,21,19,"E52C40")
+    wool(51,25,29,8,4,-28,"FF7464",.45)
+    wool(54,48,8,31,4,-5,"AB1832",.45)
+    wool(94,35,7,30,4,-36,"FF786A",.5)
+    wool(82,60,78,13,6,-17,"951633",.5)
+    -- Rounded shearling cuff and pom-pom.
+    wool(84,74,96,23,12,-16,"421A10",.76)
+    wool(83,70,97,24,12,-16,"D9BCA0")
+    wool(82,67,97,23,12,-16,"FFF0D7")
+    for j=0,7 do
+        wool(44+10.7*j,74-3.06*j,19,17+(j%3),10,-16,"FFFAEE")
+    end
+    wool(19,66,32,32,16,0,"DFBFA6")
+    wool(18,63,32,31,16,0,"FFF1DA")
+    for j=0,6 do
+        local a=j*math.pi*2/7
+        wool(18+math.cos(a)*10,61+math.sin(a)*10,13,13,7,0,"FFFAEE")
+    end
+    wool(18,61,23,23,12,0,"FFFAEE")
+    local winter=layer(panel,offset(0,0),full)
+    winter.Name="Snowfall"
+    winter.ZIndex=0
+    local glow=block(winter,dim(-.36,0,0,0),dim(1.7,0,1,0),"winterGlow")
+    local gleam=gradient(glow,white,white,28)
+    gleam.Transparency=NumberSequence.new(.86,.12)
+    local banks={}
+    local function bank(color,peaks)
+        local group=layer(winter,offset(0,0),full)
+        local shapes={}
+        for i,p in ipairs(peaks) do
+            local shape=block(group,dim(p[1],0,1,0),offset(1,1),color,999)
+            shape.AnchorPoint=Vector2.new(.5,0)
+            shapes[i]=shape
+        end
+        table.insert(banks,{layer=group,peaks=peaks,shapes=shapes})
+    end
+    bank("distant",{{.02,68},{.34,42},{.68,71},{1.03,50}})
+    bank("snowbank",{{-.05,43},{.25,56},{.59,32},{.91,59}})
+    local flakes={}
+    local seed=317
+    local function random()
+        seed=(seed*16807)%2147483647
+        return seed/2147483647
+    end
+    -- Paired tiles move as one, wrapping without respawning any dots.
+    for i=1,6 do
+        local group=layer(winter,offset(0,0),full)
+        local count=18
+        for j=1,count do
+            local x=(j-1+random())/count
+            local y=random()
+            local d=math.floor(2.6+i*.43+random()*1.7)
+            local alpha=.45-.061*i+random()*.15
+            for k=0,1 do
+                local dot=block(group,dim(x,0,y-k,0),offset(d,d),j%4==0 and "flurry" or "flake",5)
+                dot.BackgroundTransparency=alpha
+            end
+        end
+        flakes[i]={layer=group,phase=random(),speed=22+6*i}
+    end
+    local elapsedSnow,phase,snowHeight=0,0,530
+    local function fitWinter(w,h)
+        snowHeight=h
+        local ratio=math.clamp(math.min((screen.AbsoluteSize.X-w+36)/121,
+            (screen.AbsoluteSize.Y-h+30)/138),.43,1)
+        hatScale.Scale=ratio
+        local margin=math.max(0,(screen.AbsoluteSize.X-w)*.5-2)
+        hat.Position=offset(-math.min(49*ratio,margin),-69*ratio)
+        for _,b in ipairs(banks) do
+            for i,peak in ipairs(b.peaks) do
+                local diameter=math.ceil(w*.52+92)
+                local shape=b.shapes[i]
+                shape.Size=offset(diameter,diameter)
+                shape.Position=dim(peak[1],0,1,-math.round(peak[2]*math.min(1,h/480)))
+            end
+        end
+        local layers=math.clamp(math.ceil(w*h/69000),3,6)
+        for i,f in ipairs(flakes) do f.layer.Visible=i&gt;6-layers end
+    end
+    local function animateSnow(dt)
+        if not shell.Visible then return end
+        elapsedSnow=elapsedSnow+dt
+        if elapsedSnow&lt;1/60-.001 then return end
+        phase=phase+math.min(.1,elapsedSnow)
+        elapsedSnow=0
+        for i,f in ipairs(flakes) do
+            if f.layer.Visible then
+                local drift=math.sin(phase*.55+i*2.7)*11+math.sin(phase*.9+i)*4
+                f.layer.Position=dim(0,drift,(f.phase+phase*f.speed/snowHeight)%1,0)
+            end
+        end
+        glow.Position=dim(-.36+.3*math.sin(phase*.32),0,0,0)
+        for i,b in ipairs(banks) do
+            b.layer.Position=offset(math.sin(phase*.26+i*3)*11,0)
+        end
+    end
     local header=layer(panel,offset(0,0),dim(1,0,0,62))
     local badge=block(header,offset(16,12),offset(38,38),ink,12)
     mark(badge,offset(5,4),28)
@@ -199,6 +312,7 @@ function Hub.new(options)
     button(header,"−",dim(1,-91,0,14),offset(34,34),"field","text",function() hub:Minimize() end).TextSize=21
     button(header,"×",dim(1,-50,0,14),offset(34,34),"field","text",function() hub:Close() end).TextSize=21
     local rail=block(panel,offset(12,63),offset(178,400),"rail",15,true)
+    rail.BackgroundTransparency=.24
     local function scroll(parent)
         return make("ScrollingFrame",parent,{CanvasSize=offset(0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,
             BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=gold,
@@ -214,13 +328,14 @@ function Hub.new(options)
     local function resize()
         local size=screen.AbsoluteSize
         if size.X&lt;1 or size.Y&lt;1 then return end
-        local width,height=math.max(280,math.min(848,size.X-20)), math.max(205,math.min(530,size.Y-62))
+        local width,height=math.max(280,math.min(848,size.X-54)), math.max(205,math.min(530,size.Y-62))
         local top=size.X&lt;680 and 46 or 6
         if top&gt;6 then height=math.max(205,height-60) end
         pill.Position=dim(.5,0,0,top)
         shell.Position=dim(.5,0,.5,top+13)
         compact=width&lt;620 or height&lt;365
         shell.Size=offset(width,height)
+        fitWinter(width,height)
         local bar=compact and 52 or height-76
         rail.Size=offset(compact and width-24 or 178,bar)
         nav.Size=dim(1,0,1,compact and 0 or -44)
@@ -242,6 +357,7 @@ function Hub.new(options)
     local keyButton
     local function row(t,h)
         local box=block(t.Page,offset(0,0),dim(1,-4,0,h),"card",13,true)
+        box.BackgroundTransparency=.19
         return box
     end
     local function title(box,name,right)
@@ -415,6 +531,7 @@ function Hub.new(options)
         shell.Visible=true
         local t=open and .43 or .24
         tween(scale,{Scale=open and 1 or .955},t)
+        tween(hat,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
         tween(panel,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
         tween(shell,{Position=dim(.5,0,.5,(screen.AbsoluteSize.X&lt;680 and 59 or 19)+(open and 0 or 17))},t)
         if not open then
@@ -605,6 +722,7 @@ function Hub.new(options)
     local hero=row(home,144)
     hero.ClipsDescendants=true
     local wash=block(hero,offset(0,0),full,"wash",13)
+    wash.BackgroundTransparency=.18
     local fade=gradient(wash,white,white,14)
     fade.Transparency=NumberSequence.new(.05,.85)
     local watermark=mark(hero,dim(1,-159,.5,-104),211)
@@ -765,6 +883,7 @@ function Hub.new(options)
     end)
     local frames,elapsed=0,0
     on(RS.RenderStepped,function(dt)
+        animateSnow(dt)
         if not fps.Visible then return end
         frames=frames+1
         elapsed=elapsed+dt
