@@ -1,4 +1,4 @@
-local Sincerity = assert(loadstring(game:HttpGet("https://raw.githubusercontent.com/feath3red/Sincerity-Hub/44397285f23f3f90a05b1a854dfffa2e4581a36b/Sincerity.luau")))()
+local Sincerity = assert(loadstring(game:HttpGet("https://raw.githubusercontent.com/feath3red/Sincerity-Hub/refs/heads/main/Sincerity.luau")))()
 local hub = Sincerity.new({Id="Playground", Theme="Halo"})
 local demo = hub:Tab("Playground","star")
 demo:Section("Preview")
