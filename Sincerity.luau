@@ -141,7 +141,7 @@ function Hub.new(options)
             local obj=make("ImageLabel",parent,{BackgroundTransparency=1,Position=pos,Size=offset(19,19),ImageContent=Content.fromObject(images[name])})
             return paint(obj,"ImageColor3",color)
         end
-        local fallback={gear="⚙",star="☆",home="⌂",moon="☾",more="•••",user="◎",aim="⊙",eye="◉",swd="⚔"}
+        local fallback={discord="D",telegram="T",youtube="▶",gear="⚙",star="☆",home="⌂",moon="☾",more="•••",user="◎",aim="⊙",eye="◉",swd="⚔"}
         return label(parent,fallback[name] or "•",pos,offset(20,20),17,color,true,mid)
     end
     local pill=button(screen,"",dim(.5,0,0,6),offset(191,33),ink,white,function() hub:Toggle() end)
@@ -722,7 +722,89 @@ function Hub.new(options)
     end
     local home=hub:Tab("Sincerity","home",0)
     function hub:Home() home:Select() nav.CanvasPosition=Vector2.zero end
-    local hero=row(home,144)
+    local cover=row(home,184)
+    cover.Name="SincerityBanner"
+    local poster=round(make("ImageLabel",cover,{Name="Banner",BackgroundTransparency=1,Size=full,
+        ScaleType=Enum.ScaleType.Crop,ImageTransparency=1}),13)
+    local fallback=label(cover,"Sincerity",offset(0,0),full,26,"accent",true,mid)
+    local failed=false
+    local function fitCover(w)
+        cover.Size=dim(1,-4,0,failed and 56 or math.round((w-12)*.36))
+    end
+    table.insert(home.Resizers,fitCover)
+    task.spawn(function()
+        local image
+        local ok=pcall(function()
+            if options.BannerImage then
+                poster.Image=options.BannerImage
+                return
+            end
+            local embedded=script and script:FindFirstChild("BannerData")
+            local raw=embedded and embedded.Value or game:HttpGet("https://raw.githubusercontent.com/feath3red/Sincerity-Hub/refs/heads/main/assets/banner.b64")
+            if not alive then return end
+            local codec=game:GetService("EncodingService")
+            local compressed=codec:Base64Decode(buffer.fromstring(raw))
+            local format=Enum.CompressionAlgorithm.Zstd
+            assert(codec:GetDecompressedBufferSize(compressed,format)==512*288*4)
+            local pixels=codec:DecompressBuffer(compressed,format)
+            local size=Vector2.new(512,288)
+            image=game:GetService("AssetService"):CreateEditableImage({Size=size})
+            image:WritePixelsBuffer(Vector2.zero,size,pixels)
+            poster.ImageContent=Content.fromObject(image)
+        end)
+        if not alive or not ok then
+            if image then image:Destroy() end
+            failed=true
+            if alive then cover.Size=dim(1,-4,0,56) end
+            return
+        end
+        images._banner=image
+        fallback.Visible=false
+        tween(poster,{ImageTransparency=0},.36)
+    end)
+    local social=layer(home.Page,offset(0,0),dim(1,-4,0,44))
+    local linksList={
+        {"Discord","discord","https://discord.gg/SxSearpFX"},
+        {"Telegram","telegram","https://t.me/SincerityUI"},
+        {"YouTube","youtube","https://www.youtube.com/@sincerityHub"},
+    }
+    local manual=round(make("TextBox",home.Page,{Visible=false,Size=dim(1,-4,0,42),
+        Text="",ClearTextOnFocus=false,TextEditable=true,Font=regular,TextSize=13,BorderSizePixel=0}),10)
+    paint(manual,"BackgroundColor3","field")
+    paint(manual,"TextColor3","text")
+    local function share(name,url)
+        if type(setclipboard)=="function" then
+            local ok,result=pcall(setclipboard,url)
+            if ok and result~=false then
+                manual.Visible=false
+                hub:Notify({Title=name,Content="Link copied",Duration=2})
+                return
+            end
+        end
+        manual.Text=url
+        manual.Visible=true
+        manual:CaptureFocus()
+        manual.CursorPosition=#url+1
+        manual.SelectionStart=1
+    end
+    for i,entry in ipairs(linksList) do
+        local name,symbol,url=entry[1],entry[2],entry[3]
+        local b=button(social,"",dim((i-1)/3,(i-1)*3,0,0),dim(1/3,-6,1,0),"field","text",function()
+            share(name,url)
+        end)
+        b.Name=name
+        local glyph=icon(b,symbol,offset(0,0),"text")
+        local caption=label(b,name,offset(0,0),full,13,"text",true,mid)
+        local function fitLink(w)
+            local narrow=w<350
+            glyph.Position=narrow and dim(.5,-10,0,5) or dim(.5,-45,.5,-10)
+            caption.Position=narrow and offset(0,24) or offset(23,0)
+            caption.Size=narrow and dim(1,0,0,17) or dim(1,-23,1,0)
+            caption.TextSize=narrow and 11 or 13
+        end
+        table.insert(home.Resizers,fitLink)
+    end
+    local hero=row(home,96)
     hero.ClipsDescendants=true
     local wash=block(hero,offset(0,0),full,"wash",13)
     wash.BackgroundTransparency=.18
@@ -731,12 +813,12 @@ function Hub.new(options)
     local watermark=mark(hero,dim(1,-159,.5,-104),211)
     watermark.ImageTransparency=.71
     watermark.Rotation=13
-    local avatarFrame=block(hero,offset(18,34),offset(74,74),gold,38)
+    local avatarFrame=block(hero,offset(14,11),offset(74,74),gold,38)
     local avatar=round(make("ImageLabel",avatarFrame,{Size=offset(68,68),Position=offset(3,3),Image="rbxthumb://type=AvatarHeadShot&id="..player.UserId.."&w=150&h=150",BackgroundColor3=ink}),35)
     block(avatarFrame,offset(57,57),offset(14,14),rgb("54BE85"),8,true)
-    label(hero,"WELCOME BACK",offset(108,30),dim(1,-119,0,18),11,"accent",true)
-    label(hero,player.DisplayName,offset(107,51),dim(1,-118,0,32),22,"text",true)
-    label(hero,"@"..player.Name,offset(108,86),dim(1,-119,0,21),14,"sub")
+    label(hero,"WELCOME BACK",offset(101,10),dim(1,-119,0,18),11,"accent",true)
+    label(hero,player.DisplayName,offset(100,30),dim(1,-118,0,32),22,"text",true)
+    label(hero,"@"..player.Name,offset(101,64),dim(1,-119,0,21),14,"sub")
     home:Section("Your account")
     local stats=layer(home.Page,offset(0,0),dim(1,-4,0,77))
     for i,data in ipairs({{"Account age",player.AccountAge.." days"},{"User ID",tostring(player.UserId)}}) do
@@ -744,11 +826,6 @@ function Hub.new(options)
         label(card,data[1],offset(13,12),dim(1,-22,0,18),12,"sub")
         label(card,data[2],offset(13,34),dim(1,-22,0,26),15,"text",true)
     end
-    home:Section("Community")
-    local community=row(home,59)
-    icon(community,"more",offset(15,20),"accent")
-    label(community,"Socials",offset(46,0),dim(1,-160,1,0),14,"text",true)
-    label(community,"Coming soon",dim(1,-119,0,0),offset(104,59),12,"sub",false,Enum.TextXAlignment.Right)
     local settings=hub:Tab("Settings","gear",10001)
     settings:Section("Appearance")
     local swatches=layer(settings.Page,offset(0,0),dim(1,-4,0,91))
@@ -1414,6 +1491,111 @@ masks.moon = mask([[
 ........2a############c3........
 ..........39e#######a4..........
 .............256653.............
+................................
+................................
+]])
+
+masks.discord = mask([[
+................................
+................................
+................................
+...........1........1...........
+.......37bec........deb72.......
+.....6c#####98abba89#####c6.....
+....8######################8....
+...3########################3...
+...b########################b...
+..3##########################4..
+..b##########################b..
+.2############################2.
+.8############################8.
+.c############################c.
+2#######e513b######b315e#######2
+5#######5...1d####d1...4#######5
+8######e.....8####9.....e######8
+b######d.....7####8.....d######b
+d#######2....b####b....1#######d
+e#######b1..6######6..1a#######e
+#########d9b########b9d########e
+################################
+e##############################e
+e######dc##############cd######d
+5e#####c438c########c835c#####e5
+.2a######a..13555531..b######a1.
+...3b####4............5####b3...
+.....39ea..............ae93.....
+........1..............1........
+................................
+................................
+................................
+]])
+
+masks.telegram = mask([[
+..........159ce##ec951..........
+........29e##########e92........
+......18e###############8.......
+.....1c##################c1.....
+....3d####################d3....
+...1d######################d2...
+...c########################c1..
+..8##########################8..
+.2###########################e1.
+.9###################ebe######9.
+1e#################a3..9######e1
+5###############d71....a#######5
+9#############b4.......c#######9
+c##########e92...181...e#######c
+e########d61....4d4...2########e
+#######b4.....19#4....4#########
+######4......4de4.....6#########
+e#####b51..19#e3......8########e
+c########cbe#e3.......b########c
+9############a........e########9
+5#############8......1#########5
+1e#############c3....4########e1
+.9###############8...7########9.
+.2################c31c########2.
+..8##########################8..
+...c########################c...
+...1d######################d2...
+....3d####################d3....
+.....1b##################c1.....
+.......8e###############8.......
+........19e##########e92........
+..........159ce##ec951..........
+]])
+
+masks.youtube = mask([[
+................................
+................................
+................................
+................................
+.......112333444444333211.......
+..29bd####################db82..
+.5############################5.
+1e############################e1
+6##############################6
+8##############################8
+b##############################b
+c###########ca#################c
+d###########b.4c###############d
+e###########b...6e#############e
+e###########b....18############e
+############b......2a###########
+############b......2a###########
+e###########b....18############e
+e###########b...6e#############e
+d###########b.4c###############d
+c###########ca#################c
+b##############################b
+8##############################8
+6##############################6
+1e############################e1
+.5############################5.
+..28bd####################db82..
+.......112333344443333211.......
+................................
+................................
 ................................
 ................................
 ]])

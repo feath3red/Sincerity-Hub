@@ -57,3 +57,9 @@ end})
 
 ## Локальный пример
 Импортируй SincerityDemo.rbxmx в StarterPlayer → StarterPlayerScripts и нажми Play. Внутри LocalScript уже есть дочерний ModuleScript. Для самостоятельного подключения вместо модели создай ModuleScript Sincerity в ReplicatedStorage с содержимым Sincerity.luau и LocalScript в StarterPlayerScripts из Demo.client.luau. Выбери один способ запуска.
+
+## Sincerity
+
+Под баннером расположены кнопки [Discord](https://discord.gg/SxSearpFX), [Telegram](https://t.me/SincerityUI) и [YouTube](https://www.youtube.com/@sincerityHub). Нажатие копирует ссылку или открывает поле для ручного копирования. Иконки взяты из [Simple Icons](https://github.com/simple-icons/simple-icons).
+
+Исходник баннера — assets/banner.webp. Для отрисовки библиотека загружает assets/banner.b64 (512×288 RGBA, Zstd, Base64). В демо-модели копия встроена в BannerData. При отсутствии EditableImage или HTTP можно передать BannerImage с доступным rbxassetid:// в CreateWindow.
