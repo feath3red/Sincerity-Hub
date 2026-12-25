@@ -736,12 +736,6 @@ function Hub.new(options)
     cover.Name="SincerityBanner"
     local poster=round(make("ImageLabel",cover,{Name="Banner",BackgroundTransparency=1,Size=full,
         ScaleType=Enum.ScaleType.Crop,ImageTransparency=1}),13)
-    -- Keep both lines of the wordmark inside the shorter profile strip.
-    if not options.BannerImage then
-        poster.ScaleType=Enum.ScaleType.Stretch
-        poster.ImageRectOffset=Vector2.new(0,62)
-        poster.ImageRectSize=Vector2.new(512,150)
-    end
     local point=ColorSequenceKeypoint.new
     make("UIGradient",poster,{Rotation=90,Color=ColorSequence.new({
         point(0,rgb("755B50")),point(.12,rgb("D9C6B9")),
@@ -749,41 +743,20 @@ function Hub.new(options)
         point(.84,rgb("CEB9AC")),point(1,rgb("503932")),
     })})
     local fallback=label(cover,"Sincerity",offset(0,0),full,26,"accent",true,mid)
-    local failed=false
+    -- Center crop the 16:9 artwork, keeping both lines of the title visible.
     local function fitCover(w)
-        cover.Size=dim(1,-4,0,failed and 56 or math.round((w-12)*.265))
+        cover.Size=dim(1,-4,0,math.round((w-12)*.31))
     end
     table.insert(home.Resizers,fitCover)
-    task.spawn(function()
-        local image
-        local ok=pcall(function()
-            if options.BannerImage then
-                poster.Image=options.BannerImage
-                return
-            end
-            local embedded=script and script:FindFirstChild("BannerData")
-            local raw=embedded and embedded.Value or game:HttpGet("https://raw.githubusercontent.com/feath3red/Sincerity-Hub/refs/heads/main/assets/banner.b64")
-            if not alive then return end
-            local codec=game:GetService("EncodingService")
-            local compressed=codec:Base64Decode(buffer.fromstring(raw))
-            local format=Enum.CompressionAlgorithm.Zstd
-            assert(codec:GetDecompressedBufferSize(compressed,format)==512*288*4)
-            local pixels=codec:DecompressBuffer(compressed,format)
-            local size=Vector2.new(512,288)
-            image=game:GetService("AssetService"):CreateEditableImage({Size=size})
-            image:WritePixelsBuffer(Vector2.zero,size,pixels)
-            poster.ImageContent=Content.fromObject(image)
-        end)
-        if not alive or not ok then
-            if image then image:Destroy() end
-            failed=true
-            if alive then cover.Size=dim(1,-4,0,56) end
-            return
+    local function revealBanner()
+        if alive and poster.IsLoaded and fallback.Visible then
+            fallback.Visible=false
+            tween(poster,{ImageTransparency=0},.36)
         end
-        images._banner=image
-        fallback.Visible=false
-        tween(poster,{ImageTransparency=0},.36)
-    end)
+    end
+    on(poster:GetPropertyChangedSignal("IsLoaded"),revealBanner)
+    poster.Image=options.BannerImage or "rbxassetid://110177626924702"
+    revealBanner()
     local social=layer(home.Page,offset(0,0),dim(1,-4,0,44))
     local linksList={
         {"Discord","discord","https://discord.gg/zCgffKbYah"},
