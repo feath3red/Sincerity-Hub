@@ -31,7 +31,7 @@ page:Button("Reset visibility", function() visible:Set(true) end)
 - window:Open(), :Toggle(), :Minimize(), :Close() с анимацией, :Destroy() сразу. :Home() возвращает профиль, page:Select() выбирает вкладку.
 - window:SetTheme("Halo") — кремовая тема. "Noir" — угольная с золотом. Клавиша по умолчанию RightShift. Settings → Menu key, затем новая клавиша. Escape отменяет выбор. Верхняя плашка работает и на сенсорном экране.
 - Toggle, Choice и целочисленный Slider возвращают контрол с :Get() и :Set(value, silent). Callback получает изменённое значение. Для смены Choice нажимай на текущее значение. У каждого контрола собственный стабильный id. Префикс hub. зарезервирован.
-- Символы для Tab — home, profile, eye, star, moon, sword, more, settings, target. Белые исходники в svg/, чёрные в svg/black/. Встроенные маски 32×32 окрашиваются под тему. Если EditableImage недоступен, используются символы шрифта. Логотип 137317238580464 должен быть доступен плейсу.
+- Символы для Tab — home, user, eye, star, moon, swd, more, gear, aim. Старые имена profile, sword, settings, target тоже работают. Белые исходники в svg/, чёрные в svg/black/. Встроенные маски 32×32 окрашиваются под тему. Если EditableImage недоступен, используются символы шрифта. Логотип 137317238580464 должен быть доступен плейсу.
 
 ## Профили
 
