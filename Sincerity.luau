@@ -974,6 +974,13 @@ function Hub.new(options)
             gold,ink,function() hub:SetAutoload(i) end)
     end
     refreshAuto(0)
+    local introDone,notifyLoaded=false,false
+    local function showAutoloadNotice()
+        if alive and introDone and notifyLoaded then
+            notifyLoaded=false
+            hub:Notify({Title="Sincerity Hub",Content="Saved Config Loaded!",Duration=3})
+        end
+    end
     local function restore()
         run(function()
             local marker=storage(0)
@@ -988,6 +995,8 @@ function Hub.new(options)
             refreshAuto(i)
             if not bridge then preset=storage(i) end
             local loaded=apply(i,preset)
+            notifyLoaded=loaded
+            showAutoloadNotice()
             if alive then info.Text=mode.."  •  Auto 0"..i..(loaded and " loaded" or " unavailable") end
             return loaded
         end)
@@ -1080,6 +1089,8 @@ function Hub.new(options)
         hub:Open()
         task.wait(.48)
         splash:Destroy()
+        introDone=true
+        showAutoloadNotice()
     end)
     return hub
 end
