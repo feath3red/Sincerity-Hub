@@ -786,7 +786,7 @@ function Hub.new(options)
     end)
     local social=layer(home.Page,offset(0,0),dim(1,-4,0,44))
     local linksList={
-        {"Discord","discord","https://discord.gg/SxSearpFX"},
+        {"Discord","discord","https://discord.gg/MRnAryy8N"},
         {"Telegram","telegram","https://t.me/SincerityUI"},
         {"YouTube","youtube","https://www.youtube.com/@sincerityHub"},
     }
