@@ -91,7 +91,7 @@ local Sincerity = require(game:GetService("ReplicatedStorage"):WaitForChild("Sin
 | `Title` | `"Sincerity Hub"` | Заголовок в верхней панели. Заставка и вкладка Sincerity сохраняют название библиотеки. |
 | `Id` | `"Default"` | Ключ пространства конфигов. От 1 до 24 латинских букв, цифр, `_` или `-`. Для разных проектов указывай разные Id. |
 | `Theme` | `"Halo"` | `Halo` — кремовая тема, `Noir` — тёмная с золотым акцентом. |
-| `BannerImage` | Встроенная обложка | Строка вида `"rbxassetid://123456"` для собственной картинки. Подставь доступный ID. |
+| `BannerImage` | `rbxassetid://110177626924702` | Строка вида `"rbxassetid://123456"` для собственной картинки. Подставь доступный ID. |
 | `OnClose` | Нет | Функция без аргументов. Здесь отключай свои обработчики и останавливай свои задачи. |
 
 Одновременно работает одно окно Sincerity на игрока. Повторный `CreateWindow` заменяет предыдущее. Чтобы добавить ещё одну страницу, вызывай `CreateTab` на существующем окне.
@@ -429,7 +429,7 @@ Extras:Button("Switch visibility", function() Flag:Set(not Flag:Get()) end)
 | При создании карточка не меняется | Явно примени `Default` через `Get()`. Обработчик срабатывает на изменение. |
 | Клавиша не реагирует | Убери фокус с поля ввода, закрой диалог и проверь конфликт с Menu key. |
 | Профиль не загрузился | Проверь режим хранения, Id окна, номер слота и совместимость данных. Попробуй Load вручную. |
-| Баннер не отображается | Проверь доступ к HTTP и EditableImage. Можно указать BannerImage в CreateWindow. Логотип использует ID `137317238580464`. |
+| Баннер не отображается | Проверь доступ к изображению `110177626924702` и статус модерации в Roblox. Можно указать BannerImage в CreateWindow. Логотип использует ID `137317238580464`. |
 
 ## Локальный пример
 Импортируй SincerityDemo.rbxmx в StarterPlayer → StarterPlayerScripts и нажми Play. Внутри LocalScript уже есть дочерний ModuleScript. Для самостоятельного подключения вместо модели создай ModuleScript Sincerity в ReplicatedStorage с содержимым Sincerity.luau и LocalScript в StarterPlayerScripts из Demo.client.luau. Выбери один способ запуска.
@@ -438,4 +438,4 @@ Extras:Button("Switch visibility", function() Flag:Set(not Flag:Get()) end)
 
 Под баннером расположены кнопки [Discord](https://discord.gg/zCgffKbYah), [Telegram](https://t.me/SincerityUI) и [YouTube](https://www.youtube.com/@sincerityHub). Нажатие копирует ссылку или открывает поле для ручного копирования. Иконки взяты из [Simple Icons](https://github.com/simple-icons/simple-icons).
 
-Исходник баннера — assets/banner.webp. Для отрисовки библиотека загружает assets/banner.b64 (512×288 RGBA, Zstd, Base64). В демо-модели копия встроена в BannerData. При отсутствии EditableImage или HTTP можно передать BannerImage с доступным rbxassetid:// в CreateWindow.
+По умолчанию Sincerity.luau показывает баннер `rbxassetid://110177626924702` через ImageLabel. Режим Crop сохраняет пропорции и обрезает верх и низ. Пока изображение загружается, видна надпись Sincerity. Свою обложку можно указать в `CreateWindow` через `BannerImage`.
