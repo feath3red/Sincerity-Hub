@@ -294,17 +294,48 @@ function Hub.new(options)
     body.ClipsDescendants=true
     local shortcut=label(rail,"RightShift",dim(0,0,1,-42),dim(1,0,0,40),12,"sub",true,mid)
     local compact=false
+    local anchorX,anchorY=.5,.5
+    local left,right,upper,lower=0,0,0,0
+    local function position()
+        local x=left+(right-left)*anchorX
+        local y=upper+(lower-upper)*anchorY
+        -- Offsets from the viewport centre survive window animation.
+        shell.Position=dim(.5,math.round(x),.5,math.round(y))
+    end
+    local grip=layer(header,offset(0,0),dim(1,-100,1,0))
+    grip.Name="DragHandle"
+    grip.Active=true
+    grip.ZIndex=4
+    grip.InputBegan:Connect(function(input)
+        if not shown or drag then return end
+        if input.UserInputType~=Enum.UserInputType.Touch and input.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+        local x,y=input.Position.X,input.Position.Y
+        local ax,ay=anchorX,anchorY
+        drag={input=input,window=true,update=function(px,py)
+            if right>left then anchorX=math.clamp(ax+(px-x)/(right-left),0,1) end
+            if lower>upper then anchorY=math.clamp(ay+(py-y)/(lower-upper),0,1) end
+            position()
+        end}
+    end)
+    local previousSize
     local function resize()
         local size=screen.AbsoluteSize
         if size.X<1 or size.Y<1 then return end
-        local width,height=math.max(280,math.min(848,size.X-54)), math.max(205,math.min(530,size.Y-62))
+        local width,height=math.max(280,math.min(768,(size.X-54)*.95)), math.max(205,math.min(480,(size.Y-62)*.95))
         local top=size.X<680 and 46 or 6
         if top>6 then height=math.max(205,height-60) end
         pill.Position=dim(.5,0,0,top)
-        shell.Position=dim(.5,0,.5,top+13)
+
         compact=width<620 or height<365
         shell.Size=offset(width,height)
         fitWinter(width,height)
+        local dx,dy=(size.X-width)/2,(size.Y-height)/2
+        left=-dx+math.max(4,-hat.Position.X.Offset+2)
+        right=math.max(left,dx-4)
+        upper=-dy+math.max(top+38,-hat.Position.Y.Offset+2)
+        lower=math.max(upper,dy-5)
+        if size~=previousSize then drag=nil previousSize=size end
+        position()
         local bar=compact and 52 or height-76
         rail.Size=offset(compact and width-24 or 178,bar)
         nav.Size=dim(1,0,1,compact and 0 or -44)
@@ -332,6 +363,7 @@ function Hub.new(options)
     local function title(box,name,right)
         return label(box,name,offset(15,0),dim(1,-right,1,0),14,"text",true)
     end
+    local pending={}
     local function register(id,initial,validate,draw,callback)
         assert(type(id)=="string" and #id>0 and not controls[id],"Unique control id required")
         assert(validate(initial),"Invalid initial value")
@@ -345,7 +377,9 @@ function Hub.new(options)
         end
         function c:Get() return self.value end
         controls[id]=c
-        draw(initial)
+        local saved=pending[id]
+        pending[id]=nil
+        if saved~=nil and validate(saved) then c:Set(saved) else draw(initial) end
         return c
     end
     local shortcuts={}
@@ -495,14 +529,13 @@ function Hub.new(options)
         keyButton.Text=key.Name
         if not shell.Visible then
             scale.Scale=.94
-            shell.Position=dim(.5,0,.5,40)
+            position()
         end
         shell.Visible=true
         local t=open and .43 or .24
         tween(scale,{Scale=open and 1 or .955},t)
         tween(hat,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
         tween(panel,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
-        tween(shell,{Position=dim(.5,0,.5,(screen.AbsoluteSize.X<680 and 59 or 19)+(open and 0 or 17))},t)
         if not open then
             task.delay(t,function() if alive and serial==id then shell.Visible=false end end)
         end
@@ -635,10 +668,11 @@ function Hub.new(options)
     end
     on(UIS.InputChanged,function(i)
         if drag and (i==drag.input or (i.UserInputType==Enum.UserInputType.MouseMovement and drag.input.UserInputType==Enum.UserInputType.MouseButton1)) then
-            drag.update(i.Position.X)
+            drag.update(i.Position.X,i.Position.Y)
         end
     end)
     on(UIS.InputEnded,function(i) if drag and drag.input==i then drag=nil end end)
+    on(UIS.WindowFocusReleased,function() drag=nil end)
     local toast=block(screen,dim(.5,0,1,100),offset(280,74),"card",14,true)
     toast.AnchorPoint=Vector2.new(.5,1)
     toast.Visible=false
@@ -719,9 +753,11 @@ function Hub.new(options)
     settings:Section("Appearance")
     local swatches=layer(settings.Page,offset(0,0),dim(1,-4,0,91))
     local edges={}
+    local refreshAuto,auto
     function hub:SetTheme(name)
         assert(themes[name],"Unknown theme")
         theme=name
+        if refreshAuto then refreshAuto(auto) end
         for _,r in ipairs(colors) do tween(r[1],{[r[2]]=rgb(themes[name][r[3]])},.32,Enum.EasingStyle.Sine) end
         for k,stroke in pairs(edges) do tween(stroke,{Transparency=k==name and 0 or 1}) end
         for _,c in pairs(controls) do c.draw(c.value) end
@@ -780,7 +816,7 @@ function Hub.new(options)
     local function snapshot()
         local values={}
         for id,c in pairs(controls) do values[id]=c.value end
-        return {version=1,theme=theme,key=key.Name,values=values}
+        return {version=1,theme=theme,key=key.Name,values=values,x=anchorX,y=anchorY}
     end
     function hub:Export() return Http:JSONEncode(snapshot()) end
     function hub:Import(str)
@@ -788,6 +824,10 @@ function Hub.new(options)
         local ok,data,k=pcall(function()
             local d=Http:JSONDecode(str)
             assert(type(d)=="table" and d.version==1 and themes[d.theme] and type(d.values)=="table")
+            for _,axis in ipairs({"x","y"}) do
+                local n=d[axis]
+                assert(n==nil or (type(n)=="number" and n>=0 and n<=1))
+            end
             local code=Enum.KeyCode[d.key]
             assert(typeof(code)=="EnumItem" and code~=Enum.KeyCode.Unknown and code~=Enum.KeyCode.Escape and code.Value>0 and code.Value<1000)
             for id,value in pairs(d.values) do
@@ -796,42 +836,161 @@ function Hub.new(options)
             return d,code
         end)
         if not ok then return false end
+        drag=nil
+        anchorX,anchorY=data.x or .5,data.y or .5
+        position()
         setKey(k)
         hub:SetTheme(data.theme)
+        pending={}
         for id,value in pairs(data.values) do
-            if controls[id] then controls[id]:Set(value) end
+            if controls[id] then controls[id]:Set(value) else pending[id]=value end
         end
         return true
     end
     local config=hub:Tab("Configs","star",10000)
-    local bridge=Shared:FindFirstChild("SincerityProfiles")
     local namespace=options.Id or "Default"
     assert(namespace:match("^[%w_%-]+$") and #namespace<=24,"Invalid Id")
+    local prefix="Sincerity_"..player.UserId.."_"..namespace
+    local disk=type(readfile)=="function" and type(writefile)=="function"
+    local bridge=not disk and Shared:FindFirstChild("SincerityProfiles")
+    local mode=disk and "Local" or bridge and "Cloud" or "Session only"
     local busy=false
-    config:Section("Profiles")
-    local function operate(i,save,status)
-        if busy then return end
-        busy=true
-        local value=save and hub:Export() or slots[i]
-        if bridge then
-            status.Text=save and "Saving…" or "Loading…"
-            local ok,result=pcall(function() return bridge:InvokeServer(namespace,i,save and value or nil) end)
-            if not alive then return end
-            busy=false
-            if not ok or result==false then status.Text="Try again" return end
-            if not save then value=result end
+    auto=0
+    local status,buttons={},{}
+    local info=config:Section("Profiles  •  "..mode)
+    -- Only data is stored. Alternate two generations so a partial write
+    -- never replaces the last verified record.
+    local function readRecord(i)
+        local best,revision,side=nil,0,1
+        for n=0,1 do
+            local path=prefix.."_"..i.."_"..n..".json"
+            local ok,text=pcall(readfile,path)
+            if ok and type(text)=="string" and #text<=100000 then
+                local valid,r=pcall(function()
+                    local data=Http:JSONDecode(text)
+                    assert(type(data)=="table" and type(data.rev)=="number" and data.rev%1==0)
+                    assert(type(data.value)=="string")
+                    if i==0 then
+                        assert(data.value:match("^[0-3]$"))
+                    else
+                        local d=Http:JSONDecode(data.value)
+                        assert(#data.value<=16000 and d.version==1 and themes[d.theme] and type(d.values)=="table" and validKey(d.key))
+                    end
+                    return data
+                end)
+                if valid and r.rev>revision then best,revision,side=r.value,r.rev,n end
+            end
         end
-        busy=false
-        if save then slots[i]=value status.Text=bridge and "Saved" or "In memory"
-        elseif not value then status.Text="Empty"
-        else status.Text=hub:Import(value) and "Loaded" or "Invalid" end
+        return best,revision,side
     end
+    local function storage(i,value)
+        if disk then
+            local old,rev,side=readRecord(i)
+            if value==nil then return old end
+            local path=prefix.."_"..i.."_"..(1-side)..".json"
+            local text=Http:JSONEncode({rev=rev+1,value=value})
+            writefile(path,text)
+            assert(readfile(path)==text and readRecord(i)==value,"Write verification failed")
+            return true
+        elseif bridge then
+            local result=bridge:InvokeServer(namespace,i,value)
+            assert(result~=false and (value==nil or result==true),"Cloud unavailable")
+            return result
+        end
+        local name=prefix.."_"..i
+        local holder=gui:FindFirstChild(name)
+        if value==nil then return holder and holder.Value or slots[i] end
+        holder=holder or make("StringValue",gui,{Name=name})
+        holder.Value=value
+        slots[i]=value
+        return true
+    end
+    local function run(fn)
+        if busy or not alive then return false end
+        busy=true
+        local ok,success=pcall(fn)
+        busy=false
+        if not ok and alive then info.Text=mode.."  •  Storage error" end
+        return ok and success==true
+    end
+    local function validSlot(i)
+        return type(i)=="number" and i%1==0 and i>=1 and i<=3
+    end
+    local function apply(i,value)
+        if not alive then return false end
+        if not value then status[i].Text="Empty" return false end
+        local ok=hub:Import(value)
+        status[i].Text=ok and "Loaded" or "Invalid"
+        return ok
+    end
+    local function operate(i,save)
+        assert(validSlot(i),"Choose slot 1–3")
+        if busy then return false end
+        local ok=run(function()
+            status[i].Text=save and "Saving…" or "Loading…"
+            info.Text="Profiles  •  "..mode
+            if not save then return apply(i,storage(i)) end
+            local value=hub:Export()
+            if #value>16000 then status[i].Text="Too large" return false end
+            storage(i,value)
+            if alive then status[i].Text=mode=="Session only" and "In memory" or "Saved" end
+            return true
+        end)
+        if alive and not ok and (status[i].Text=="Saving…" or status[i].Text=="Loading…") then status[i].Text="Try again" end
+        return ok
+    end
+    function hub:SaveConfig(i) return operate(i,true) end
+    function hub:LoadConfig(i) return operate(i,false) end
+    refreshAuto=function(i)
+        auto=i
+        for n,b in pairs(buttons) do
+            tween(b,{BackgroundColor3=n==i and gold or rgb(themes[theme].field),
+                TextColor3=n==i and ink or rgb(themes[theme].text)},.2)
+        end
+    end
+    function hub:SetAutoload(i)
+        assert(i==0 or validSlot(i),"Use 0 to disable or select slot 1–3")
+        return run(function()
+            storage(0,tostring(i))
+            if alive then
+                refreshAuto(i)
+                info.Text=mode.."  •  "..(i==0 and "Auto off" or "Auto 0"..i)
+            end
+            return true
+        end)
+    end
+    function hub:GetAutoload() return auto end
     for i=1,3 do
         local box=row(config,63)
         label(box,"Slot 0"..i,offset(13,9),dim(1,-167,0,22),14,"text",true)
-        local status=label(box,bridge and "Cloud" or "Session",offset(13,32),dim(1,-161,0,18),11,"sub")
-        button(box,"Save",dim(1,-147,0,13),offset(64,37),gold,ink,function() operate(i,true,status) end)
-        button(box,"Load",dim(1,-76,0,13),offset(64,37),"field","text",function() operate(i,false,status) end)
+        status[i]=label(box,"—",offset(13,32),dim(1,-161,0,18),11,"sub")
+        button(box,"Save",dim(1,-147,0,13),offset(64,37),gold,ink,function() hub:SaveConfig(i) end)
+        button(box,"Load",dim(1,-76,0,13),offset(64,37),"field","text",function() hub:LoadConfig(i) end)
+    end
+    config:Section("Autoload")
+    local picks=layer(config.Page,offset(0,0),dim(1,-4,0,40))
+    for i=0,3 do
+        buttons[i]=button(picks,i==0 and "Off" or "0"..i,dim(i/4,3,0,0),dim(.25,-6,0,38),
+            gold,ink,function() hub:SetAutoload(i) end)
+    end
+    refreshAuto(0)
+    local function restore()
+        run(function()
+            local marker=storage(0)
+            if not alive then return false end
+            local i=type(marker)=="string" and tonumber(marker) or 0
+            local preset
+            if type(marker)=="table" then
+                i=tonumber(marker.slot)
+                preset=marker.profile
+            end
+            if not validSlot(i) then return true end
+            refreshAuto(i)
+            if not bridge then preset=storage(i) end
+            local loaded=apply(i,preset)
+            if alive then info.Text=mode.."  •  Auto 0"..i..(loaded and " loaded" or " unavailable") end
+            return loaded
+        end)
     end
     local feedback=config:Section("Transfer")
     local field=round(make("TextBox",config.Page,{Text="",PlaceholderText="Paste a profile here",ClearTextOnFocus=false,
@@ -900,6 +1059,7 @@ function Hub.new(options)
         tween(wingScale,{Scale=1},.88)
         tween(wing,{Rotation=0,Position=offset(230,53),ImageTransparency=0},.82)
         task.wait(.18)
+        if alive then task.spawn(restore) end
         for _,pair in ipairs(letters) do
             if not alive then return end
             tween(pair[1],{TextTransparency=0,Position=offset(pair[2],134),Rotation=0},.58)
