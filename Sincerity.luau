@@ -722,14 +722,26 @@ function Hub.new(options)
     end
     local home=hub:Tab("Sincerity","home",0)
     function hub:Home() home:Select() nav.CanvasPosition=Vector2.zero end
-    local cover=row(home,184)
+    local cover=row(home,144)
     cover.Name="SincerityBanner"
     local poster=round(make("ImageLabel",cover,{Name="Banner",BackgroundTransparency=1,Size=full,
         ScaleType=Enum.ScaleType.Crop,ImageTransparency=1}),13)
+    -- Keep both lines of the wordmark inside the shorter profile strip.
+    if not options.BannerImage then
+        poster.ScaleType=Enum.ScaleType.Stretch
+        poster.ImageRectOffset=Vector2.new(0,62)
+        poster.ImageRectSize=Vector2.new(512,150)
+    end
+    local point=ColorSequenceKeypoint.new
+    make("UIGradient",poster,{Rotation=90,Color=ColorSequence.new({
+        point(0,rgb("755B50")),point(.12,rgb("D9C6B9")),
+        point(.30,white),point(.62,white),
+        point(.84,rgb("CEB9AC")),point(1,rgb("503932")),
+    })})
     local fallback=label(cover,"Sincerity",offset(0,0),full,26,"accent",true,mid)
     local failed=false
     local function fitCover(w)
-        cover.Size=dim(1,-4,0,failed and 56 or math.round((w-12)*.36))
+        cover.Size=dim(1,-4,0,failed and 56 or math.round((w-12)*.265))
     end
     table.insert(home.Resizers,fitCover)
     task.spawn(function()
