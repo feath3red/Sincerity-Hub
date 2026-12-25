@@ -5,7 +5,7 @@
 
 Импортируй SincerityDemo.rbxmx в StarterPlayer → StarterPlayerScripts и нажми Play. Внутри LocalScript уже есть дочерний ModuleScript. Для самостоятельного подключения вместо модели создай ModuleScript Sincerity в ReplicatedStorage с содержимым Sincerity.luau и LocalScript в StarterPlayerScripts из Demo.client.luau. Выбери один способ запуска.
 
-Test.loadstring.luau — отдельная самодостаточная копия демо для клиентской среды с доступным loadstring и Roblox API. В ней зафиксирован исходник этой версии, нет сетевой загрузки кода. Обычный LocalScript использует require. Серверный LoadStringEnabled для меню не нужен.
+Test.loadstring.luau загружает Sincerity.luau с Raw GitHub по закреплённому коммиту. Нужны game:HttpGet и loadstring. При изменении библиотеки обнови ссылку в первой строке теста. Для обычного LocalScript используй Demo.client.luau.
 
 ## Первое окно
 
