@@ -227,11 +227,6 @@ function Hub.new(options)
         local arc=paint(make("UIStroke",ring,{Thickness=1.2,Transparency=.36+i*.1}),"Color","orbit")
         gradient(arc,white,white,-24).Transparency=NumberSequence.new(.78,0)
         rings[i]=ring
-        local star=label(ring,"✦",offset(0,0),offset(22,22),i==2 and 21 or 15,"orbit",true,mid)
-        star.AnchorPoint=center
-        star.Name="NorthStar"
-        local angle=3.45+i*.31
-        star.Position=dim(.5+.5*math.cos(angle),0,.5+.5*math.sin(angle),0)
     end
     local banks={}
     local function bank(color,peaks)
