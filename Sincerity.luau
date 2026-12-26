@@ -564,12 +564,91 @@ function Hub.new(options)
             return c
         end
     end
+    -- Floating restore button for touch devices. Position is relative to the safe area.
+    local setPocket
+    if UIS.TouchEnabled and not UIS.KeyboardEnabled then
+        local pocket=round(make("TextButton",screen,{Name="MobileRestore",Text="",Visible=false,
+            AutoButtonColor=false,Size=offset(56,56),BackgroundColor3=ink,BorderSizePixel=0,ZIndex=5}),16)
+        local edge=make("UIStroke",pocket,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Thickness=2})
+        gild(edge,55)
+        mark(pocket,offset(8,8),40)
+        local scaleIn=make("UIScale",pocket)
+        local rx,ry=0,.45
+        local finger,startX,startY,originX,originY,moved
+        local function place(dx,dy)
+            local size=screen.AbsoluteSize
+            local w,h=math.max(1,size.X-84),math.max(1,size.Y-154)
+            if dx then
+                rx=math.clamp(originX+dx/w,0,1)
+                ry=math.clamp(originY+dy/h,0,1)
+            end
+            pocket.Position=offset(14+math.round(rx*w),84+math.round(ry*h))
+        end
+        local function cancel() finger=nil end
+        on(screen:GetPropertyChangedSignal("AbsoluteSize"),function() cancel() place() end)
+        on(UIS.WindowFocusReleased,cancel)
+        on(pocket.InputBegan,function(i)
+            if finger or not pocket.Visible or i.UserInputType~=Enum.UserInputType.Touch then return end
+            finger,startX,startY=i,i.Position.X,i.Position.Y
+            originX,originY,moved=rx,ry,false
+        end)
+        local function track(i)
+            local dx,dy=i.Position.X-startX,i.Position.Y-startY
+            if moved or dx*dx+dy*dy>=64 then
+                moved=true
+                place(dx,dy)
+            end
+        end
+        on(UIS.InputChanged,function(i) if i==finger then track(i) end end)
+        on(UIS.InputEnded,function(i)
+            if i~=finger then return end
+            cancel()
+            if i.UserInputState==Enum.UserInputState.Cancel then return end
+            track(i)
+            if not moved and alive and pocket.Visible then hub:Open() end
+        end)
+        local requested=false
+        local function portrait()
+            local image
+            local ok=pcall(function()
+                local raw=game:HttpGet("https://raw.githubusercontent.com/feath3red/Sincerity-Hub/refs/heads/main/assets/mobile.b64")
+                if not alive then return end
+                local codec=game:GetService("EncodingService")
+                local data=codec:Base64Decode(buffer.fromstring((raw:gsub("%s",""))))
+                local format=Enum.CompressionAlgorithm.Zstd
+                assert(codec:GetDecompressedBufferSize(data,format)==112*112*4)
+                local pixels=codec:DecompressBuffer(data,format)
+                local size=Vector2.new(112,112)
+                image=game:GetService("AssetService"):CreateEditableImage({Size=size})
+                image:WritePixelsBuffer(Vector2.zero,size,pixels)
+                if not alive then return end
+                local face=round(make("ImageLabel",pocket,{Name="Portrait",Size=full,
+                    BackgroundTransparency=1,ImageTransparency=1,ImageContent=Content.fromObject(image)}),16)
+                tween(face,{ImageTransparency=0},.2)
+            end)
+            if ok and alive then images._portrait=image
+            elseif image then image:Destroy() end
+        end
+        setPocket=function(visible)
+            cancel()
+            pocket.Visible=visible
+            if not visible then return end
+            place()
+            scaleIn.Scale=.86
+            tween(scaleIn,{Scale=1},.22)
+            if not requested then
+                requested=true
+                task.spawn(portrait)
+            end
+        end
+    end
     local function motion(open)
         cancelCapture()
         if not alive or starting then return end
         serial=serial+1
         local id=serial
         shown=open
+        if setPocket then setPocket(false) end
         binding=false
         drag=nil
         shortcut.Text=key.Name
@@ -584,7 +663,11 @@ function Hub.new(options)
         tween(hat,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
         tween(panel,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
         if not open then
-            task.delay(t,function() if alive and serial==id then shell.Visible=false end end)
+            task.delay(t,function()
+                if not alive or serial~=id then return end
+                shell.Visible=false
+                if setPocket and not starting then setPocket(true) end
+            end)
         end
     end
     function hub:Open() motion(true) end
