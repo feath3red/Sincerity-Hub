@@ -13,8 +13,8 @@ local rgb = Color3.fromHex
 local white, ink, gold = rgb("FFFFFF"), rgb("20190D"), rgb("FFCE60")
 local logo = "rbxassetid://137317238580464"
 local themes = {
-    Halo = {flurry="E6AD4A",winterGlow="FFDC84",distant="EAC885",snowbank="FFFFFF",flake="FFFFFF", bg="FFF7DF", rail="FFF0C3", card="FFFCF2", line="E7D7AB", text="2E2412", sub="75633D", accent="93600A", field="F7EAC8", wash="FFE29D"},
-    Noir = {flurry="FFD274",winterGlow="48331D",distant="55422F",snowbank="80725D",flake="FFF3D9", bg="151514", rail="10100F", card="201F1C", line="38352C", text="FFF7E6", sub="C3BAA5", accent="FFDC8A", field="302D25", wash="46351A"},
+    Halo = {flurry="E6AD4A",ember="F0AD78",orbit="B67020",winterGlow="FFCC60",distant="EAC885",snowbank="FFFFFF",flake="FFFFFF", bg="FFF7DF", rail="FFF0C3", card="FFFCF2", line="E7D7AB", text="2E2412", sub="75633D", accent="93600A", field="F7EAC8", wash="FFE29D"},
+    Noir = {flurry="FFD274",ember="80353D",orbit="FFD591",winterGlow="995721",distant="584050",snowbank="87645C",flake="FFF3D9", bg="110F20", rail="100E19", card="29202C", line="675053", text="FFF7E6", sub="E1CFC8", accent="FFDC8A", field="43313A", wash="764321"},
 }
 local function make(kind,parent,props)
     local obj=Instance.new(kind)
@@ -89,12 +89,24 @@ function Hub.new(options)
         else obj[field]=token end
         return obj
     end
+    local function gild(obj,angle)
+        local k=ColorSequenceKeypoint.new
+        return make("UIGradient",obj,{Rotation=angle or 12,Color=ColorSequence.new({
+            k(0,rgb("FFF0AC")),k(.32,rgb("FFCB51")),k(.74,rgb("F1A625")),k(1,rgb("FFD974"))
+        })})
+    end
     local function block(parent,pos,size,color,r,outline)
         local obj=layer(parent,pos,size)
         obj.BackgroundTransparency=0
         paint(obj,"BackgroundColor3",color)
         if r then round(obj,r) end
-        if outline then paint(make("UIStroke",obj,{Thickness=1}),"Color","line") end
+        if outline then
+            local edge=paint(make("UIStroke",obj,{Thickness=1}),"Color","line")
+            if color=="card" or color=="rail" then
+                gradient(obj,white,rgb("E2D6ED"),32).Transparency=NumberSequence.new(.01,.17)
+                gradient(edge,white,rgb("EFBB83"),35).Transparency=NumberSequence.new(0,.52)
+            end
+        end
         return obj
     end
     local function label(parent,title,pos,size,fontSize,color,heavy,align)
@@ -159,7 +171,8 @@ function Hub.new(options)
     local scale=make("UIScale",shell)
     local panel=round(make("CanvasGroup",shell,{Size=full,BorderSizePixel=0,GroupTransparency=1}),21)
     paint(panel,"BackgroundColor3","bg")
-    paint(make("UIStroke",panel,{Thickness=1.3}),"Color","line")
+    local rim=make("UIStroke",panel,{Thickness=1.4,Transparency=.28})
+    gild(rim,24)
     -- The cap lives outside the panel's clipping rectangle.
     local hat=make("CanvasGroup",shell,{Name="WinterCap",Size=offset(140,106),
         BackgroundTransparency=1,GroupTransparency=1,BorderSizePixel=0,ZIndex=4})
@@ -199,9 +212,27 @@ function Hub.new(options)
     local winter=layer(panel,offset(0,0),full)
     winter.Name="Snowfall"
     winter.ZIndex=0
+    -- Two washes share the existing snowfall animation clock.
+    local dusk=block(winter,offset(0,0),full,"ember")
+    gradient(dusk,white,white,52).Transparency=NumberSequence.new(1,.17)
     local glow=block(winter,dim(-.36,0,0,0),dim(1.7,0,1,0),"winterGlow")
-    local gleam=gradient(glow,white,white,28)
-    gleam.Transparency=NumberSequence.new(.86,.12)
+    local gleam=gradient(glow,white,white,-32)
+    gleam.Transparency=NumberSequence.new(1,.19)
+    local sky=layer(winter,dim(.91,0,.91,0),offset(1,1))
+    sky.Name="Solstice"
+    local rings={}
+    for i=1,3 do
+        local ring=round(layer(sky,offset(0,0),offset(1,1)),999)
+        ring.AnchorPoint=center
+        local arc=paint(make("UIStroke",ring,{Thickness=1.2,Transparency=.36+i*.1}),"Color","orbit")
+        gradient(arc,white,white,-24).Transparency=NumberSequence.new(.78,0)
+        rings[i]=ring
+        local star=label(ring,"✦",offset(0,0),offset(22,22),i==2 and 21 or 15,"orbit",true,mid)
+        star.AnchorPoint=center
+        star.Name="NorthStar"
+        local angle=3.45+i*.31
+        star.Position=dim(.5+.5*math.cos(angle),0,.5+.5*math.sin(angle),0)
+    end
     local banks={}
     local function bank(color,peaks)
         local group=layer(winter,offset(0,0),full)
@@ -240,6 +271,10 @@ function Hub.new(options)
     local elapsedSnow,phase,snowHeight=0,0,530
     local function fitWinter(w,h)
         snowHeight=h
+        for i,ring in ipairs(rings) do
+            local d=math.round(math.min(h,w*.84)*(.37+i*.39))
+            ring.Size=offset(d,d)
+        end
         local ratio=math.clamp(math.min((screen.AbsoluteSize.X-w+36)/121,
             (screen.AbsoluteSize.Y-h+30)/138),.43,1)
         hatScale.Scale=ratio
@@ -268,12 +303,20 @@ function Hub.new(options)
                 f.layer.Position=dim(0,drift,(f.phase+phase*f.speed/snowHeight)%1,0)
             end
         end
-        glow.Position=dim(-.36+.3*math.sin(phase*.32),0,0,0)
+        glow.Position=dim(-.36+.23*math.sin(phase*.32),0,0,0)
+        sky.Position=dim(.91,math.sin(phase*.24)*15,.91,math.cos(phase*.28)*10)
         for i,b in ipairs(banks) do
             b.layer.Position=offset(math.sin(phase*.26+i*3)*11,0)
         end
     end
     local header=layer(panel,offset(0,0),dim(1,0,0,62))
+    local horizon=layer(header,dim(.5,0,1,-4),dim(.94,0,0,1))
+    horizon.AnchorPoint=center
+    horizon.BackgroundTransparency=.45
+    horizon.BackgroundColor3=white
+    local glint=gild(horizon,0)
+    local nk=NumberSequenceKeypoint.new
+    glint.Transparency=NumberSequence.new({nk(0,1),nk(.25,.15),nk(.75,.35),nk(1,1)})
     local badge=block(header,offset(16,12),offset(38,38),ink,12)
     mark(badge,offset(5,4),28)
     label(header,options.Title or "Sincerity Hub",offset(64,12),dim(1,-162,0,22),18,"text",true)
@@ -290,7 +333,7 @@ function Hub.new(options)
         })
     end).TextSize=21
     local rail=block(panel,offset(12,63),offset(178,400),"rail",15,true)
-    rail.BackgroundTransparency=.24
+    rail.BackgroundTransparency=.12
     local function scroll(parent)
         return make("ScrollingFrame",parent,{CanvasSize=offset(0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,
             BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=gold,
@@ -577,9 +620,15 @@ function Hub.new(options)
     function hub:Tab(name,symbol,order)
         local t={Resizers={},Width=math.max(112,Text:GetTextSize(name,13,bold,Vector2.new(1000,40)).X+61)}
         local first=#tabs==0
-        local b=button(nav,"",offset(0,0),offset(145,43),first and gold or "field",ink,function() selectTab(t) end)
+        local b=button(nav,"",offset(0,0),offset(145,43),first and white or "field",ink,function() selectTab(t) end)
         b.LayoutOrder=order or #tabs
         t.NavButton=b
+        if first then
+            gild(b)
+            make("UIStroke",b,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=gold,Transparency=.28})
+        else
+            gradient(b,white,rgb("E4BD9B"),15)
+        end
         icon(b,symbol or "star",dim(0,11,.5,-10),first and ink or "text")
         label(b,name,offset(39,0),dim(1,-52,1,0),13,first and ink or "text",true)
         t.Dot=block(b,dim(1,-12,.5,-3),offset(6,6),first and ink or "accent",4)
@@ -734,6 +783,11 @@ function Hub.new(options)
     function hub:Home() home:Select() nav.CanvasPosition=Vector2.zero end
     local cover=row(home,144)
     cover.Name="SincerityBanner"
+    local veil=block(cover,offset(0,0),full,"wash",13)
+    gradient(veil,white,white,18).Transparency=NumberSequence.new(.03,.92)
+    local crest=mark(veil,dim(.5,0,.5,0),100)
+    crest.AnchorPoint=center
+    crest.ImageTransparency=.81
     local poster=round(make("ImageLabel",cover,{Name="Banner",BackgroundTransparency=1,Size=full,
         ScaleType=Enum.ScaleType.Crop,ImageTransparency=1}),13)
     local point=ColorSequenceKeypoint.new
@@ -753,6 +807,7 @@ function Hub.new(options)
         local function reveal()
             if alive and fallback.Visible then
                 fallback.Visible=false
+                veil.Visible=false
                 tween(poster,{ImageTransparency=0},.36)
             end
         end
@@ -828,12 +883,18 @@ function Hub.new(options)
     end
     for i,entry in ipairs(linksList) do
         local name,symbol,url=entry[1],entry[2],entry[3]
-        local b=button(social,"",dim((i-1)/3,(i-1)*3,0,0),dim(1/3,-6,1,0),"field","text",function()
+        local b=button(social,"",dim((i-1)/3,(i-1)*3,0,0),dim(1/3,-6,1,0),i==1 and white or "field","text",function()
             share(name,url)
         end)
         b.Name=name
-        local glyph=icon(b,symbol,offset(0,0),"text")
-        local caption=label(b,name,offset(0,0),full,13,"text",true,mid)
+        local tint=i==1 and ink or "text"
+        if i==1 then
+            gild(b)
+        else
+            gradient(b,white,rgb("E8D5DD"),32)
+        end
+        local glyph=icon(b,symbol,offset(0,0),tint)
+        local caption=label(b,name,offset(0,0),full,13,tint,true,mid)
         local function fitLink(w)
             local narrow=w<350
             glyph.Position=narrow and dim(.5,-10,0,5) or dim(.5,-45,.5,-10)
@@ -846,13 +907,15 @@ function Hub.new(options)
     local hero=row(home,96)
     hero.ClipsDescendants=true
     local wash=block(hero,offset(0,0),full,"wash",13)
-    wash.BackgroundTransparency=.18
+    wash.BackgroundTransparency=.1
     local fade=gradient(wash,white,white,14)
     fade.Transparency=NumberSequence.new(.05,.85)
     local watermark=mark(hero,dim(1,-159,.5,-104),211)
-    watermark.ImageTransparency=.71
+    watermark.ImageTransparency=.63
     watermark.Rotation=13
     local avatarFrame=block(hero,offset(14,11),offset(74,74),gold,38)
+    avatarFrame.BackgroundColor3=white
+    gild(avatarFrame,54)
     local avatar=round(make("ImageLabel",avatarFrame,{Size=offset(68,68),Position=offset(3,3),Image="rbxthumb://type=AvatarHeadShot&id="..player.UserId.."&w=150&h=150",BackgroundColor3=ink}),35)
     block(avatarFrame,offset(57,57),offset(14,14),rgb("54BE85"),8,true)
     label(hero,"WELCOME BACK",offset(101,10),dim(1,-119,0,18),11,"accent",true)
