@@ -26,8 +26,8 @@ local function round(obj,r)
     make("UICorner",obj,{CornerRadius=UDim.new(0,r)})
     return obj
 end
-local function tween(obj,props,t,style)
-    local anim=TS:Create(obj,TweenInfo.new(t or .24,style or Enum.EasingStyle.Quint,Enum.EasingDirection.Out),props)
+local function tween(obj,props,t,style,direction)
+    local anim=TS:Create(obj,TweenInfo.new(t or .24,style or Enum.EasingStyle.Quint,direction or Enum.EasingDirection.Out),props)
     anim:Play()
     return anim
 end
@@ -122,12 +122,32 @@ function Hub.new(options)
         paint(b,"BackgroundColor3",bg)
         paint(b,"TextColor3",fg)
         local sc=make("UIScale",b)
-        b.MouseEnter:Connect(function() tween(sc,{Scale=.98},.17) end)
-        b.MouseLeave:Connect(function() tween(sc,{Scale=1},.22) end)
-        b.InputBegan:Connect(function(i)
-            if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then tween(sc,{Scale=.95},.1) end
+        local hover,pressed=false,nil
+        local function settle()
+            tween(sc,{Scale=hover and .988 or 1},.2,Enum.EasingStyle.Cubic)
+        end
+        b.MouseEnter:Connect(function()
+            hover=true
+            if not pressed then settle() end
         end)
-        b.InputEnded:Connect(function() tween(sc,{Scale=1},.2) end)
+        b.MouseLeave:Connect(function()
+            hover=false
+            pressed=nil
+            settle()
+        end)
+        b.InputBegan:Connect(function(i)
+            if pressed then return end
+            if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+                pressed=i
+                tween(sc,{Scale=.966},.105,Enum.EasingStyle.Quad)
+            end
+        end)
+        b.InputEnded:Connect(function(i)
+            if i~=pressed then return end
+            pressed=nil
+            if i.UserInputType==Enum.UserInputType.Touch then hover=false end
+            settle()
+        end)
         b.Activated:Connect(fn)
         return b
     end
@@ -337,7 +357,8 @@ function Hub.new(options)
     local nav=scroll(rail)
     local navList=list(nav,7)
     pad(nav,8)
-    local body=layer(panel,offset(204,63),dim(1,-214,1,-75))
+    local body=make("CanvasGroup",panel,{BackgroundTransparency=1,BorderSizePixel=0,
+        Position=offset(204,63),Size=dim(1,-214,1,-75)})
     body.ClipsDescendants=true
     local shortcut=label(rail,"RightShift",dim(0,0,1,-42),dim(1,0,0,40),12,"sub",true,mid)
     local compact=false
@@ -476,7 +497,7 @@ function Hub.new(options)
             list(choices,4)
             local function expand(v)
                 open=v
-                tween(box,{Size=dim(1,-4,0,v and 64+math.min(4,#values)*41 or 56)},.25)
+                tween(box,{Size=dim(1,-4,0,v and 64+math.min(4,#values)*41 or 56)},.3,Enum.EasingStyle.Cubic)
             end
             local picker=button(box,"",dim(1,-144,0,9),offset(132,38),"field","text",function() expand(not open) end)
             local c=register(id(o),o.Default or values[1],function(v)
@@ -526,7 +547,7 @@ function Hub.new(options)
             local open=false
             local swatch=button(box,"",dim(1,-129,0,10),offset(116,36),gold,ink,function()
                 open=not open
-                tween(box,{Size=dim(1,-4,0,open and 193 or 56)})
+                tween(box,{Size=dim(1,-4,0,open and 193 or 56)},.31,Enum.EasingStyle.Cubic)
             end)
             local bars,bytes={},{}
             local c
@@ -654,17 +675,20 @@ function Hub.new(options)
         shortcut.Text=key.Name
         keyButton.Text=key.Name
         if not shell.Visible then
-            scale.Scale=.94
+            scale.Scale=.962
             position()
         end
         shell.Visible=true
-        local t=open and .43 or .24
-        tween(scale,{Scale=open and 1 or .955},t)
-        tween(hat,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
-        tween(panel,{GroupTransparency=open and 0 or 1},t,Enum.EasingStyle.Sine)
+        local duration=open and .36 or .22
+        local curve=open and Enum.EasingStyle.Cubic or Enum.EasingStyle.Sine
+        local direction=open and Enum.EasingDirection.Out or Enum.EasingDirection.InOut
+        tween(scale,{Scale=open and 1 or .962},duration,curve,direction)
+        local fade={GroupTransparency=open and 0 or 1}
+        tween(hat,fade,duration,curve,direction)
+        local visibility=tween(panel,fade,duration,curve,direction)
         if not open then
-            task.delay(t,function()
-                if not alive or serial~=id then return end
+            visibility.Completed:Once(function(state)
+                if state~=Enum.PlaybackState.Completed or not alive or serial~=id then return end
                 shell.Visible=false
                 if setPocket and not starting then setPocket(true) end
             end)
@@ -680,20 +704,48 @@ function Hub.new(options)
         pill.Visible=false
         task.delay(.25,function() if alive then hub:Destroy() end end)
     end
+    -- One shared fade surface; only the two affected nav buttons animate.
+    local displayed,tabTicket=nil,0
     local function selectTab(t)
         cancelCapture()
         if active==t then return end
-        if active then active.Page.Visible=false end
         if binding then binding=false keyButton.Text=key.Name end
+        tabTicket=tabTicket+1
+        local ticket=tabTicket
+        local previous=active
         active=t
         drag=nil
-        for _,item in ipairs(tabs) do
-            tween(item.NavButton,{BackgroundTransparency=item==t and 0 or (item==tabs[1] and .38 or 1)},.23)
-            tween(item.Dot,{BackgroundTransparency=item==t and 0 or 1},.18)
+        local function highlight(item,selected)
+            local transparency=selected and 0 or (item==tabs[1] and .38 or 1)
+            tween(item.NavButton,{BackgroundTransparency=transparency},.22,Enum.EasingStyle.Sine)
+            tween(item.Dot,{BackgroundTransparency=selected and 0 or 1},.18,Enum.EasingStyle.Sine)
         end
-        t.Page.Position=offset(0,12)
-        t.Page.Visible=true
-        tween(t.Page,{Position=offset(0,0)},.36)
+        if previous then highlight(previous,false) end
+        highlight(t,true)
+        local direction=displayed and t.NavButton.LayoutOrder<displayed.NavButton.LayoutOrder and -1 or 1
+        local function shift(distance)
+            return compact and offset(distance*direction,0) or offset(0,distance*direction)
+        end
+        local function enter()
+            if not alive or ticket~=tabTicket then return end
+            if displayed~=t then
+                if displayed then displayed.Page.Visible=false end
+                displayed=t
+                t.Page.Position=shown and shift(10) or offset(0,0)
+                t.Page.Visible=true
+            end
+            tween(body,{GroupTransparency=0},.2,Enum.EasingStyle.Sine)
+            tween(t.Page,{Position=offset(0,0)},.265,Enum.EasingStyle.Cubic)
+        end
+        if not displayed or displayed==t or not shown then
+            enter()
+        else
+            tween(displayed.Page,{Position=shift(-6)},.105,Enum.EasingStyle.Sine)
+            local exit=tween(body,{GroupTransparency=1},.105,Enum.EasingStyle.Sine)
+            exit.Completed:Once(function(state)
+                if state==Enum.PlaybackState.Completed then enter() end
+            end)
+        end
     end
     function hub:Tab(name,symbol,order)
         local t={Resizers={},Width=math.max(112,Text:GetTextSize(name,13,bold,Vector2.new(1000,40)).X+61)}
@@ -757,8 +809,8 @@ function Hub.new(options)
             round(track,14)
             local knob=block(track,offset(4,4),offset(18,18),ink,10)
             c=register(id,default,function(v) return type(v)=="boolean" end,function(v)
-                tween(track,{BackgroundColor3=v and gold or rgb(themes[theme].line)},.2)
-                tween(knob,{Position=offset(v and 24 or 4,4),BackgroundColor3=v and ink or white},.26)
+                tween(track,{BackgroundColor3=v and gold or rgb(themes[theme].line)},.22,Enum.EasingStyle.Sine)
+                tween(knob,{Position=offset(v and 24 or 4,4),BackgroundColor3=v and ink or white},.225,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut)
             end,callback)
             return c
         end
@@ -831,16 +883,26 @@ function Hub.new(options)
     end
     local shade=make("TextButton",panel,{Size=full,Text="",BackgroundColor3=ink,AutoButtonColor=false,
         BorderSizePixel=0,BackgroundTransparency=.35,Visible=false,ZIndex=10})
-    local modal=block(shade,dim(.5,0,.5,0),offset(264,174),"card",15,true)
-    modal.AnchorPoint=center
+    local dialogFrame=make("CanvasGroup",shade,{BackgroundTransparency=1,BorderSizePixel=0,
+        Size=offset(272,182),Position=dim(.5,0,.5,0),AnchorPoint=center,GroupTransparency=1})
+    local modal=block(dialogFrame,offset(4,4),offset(264,174),"card",15,true)
     local heading=label(modal,"",offset(15,12),offset(234,26),16,"text",true)
     local message=label(modal,"",offset(15,41),offset(234,68),13,"sub")
     message.TextWrapped=true
-    local answer
+    local dialogScale=make("UIScale",dialogFrame)
+    local answer,dialogTicket,closing=nil,0,false
     local function dismiss(value)
+        if closing or not shade.Visible then return end
+        closing=true
+        local ticket=dialogTicket
         local fn=answer
         answer=nil
-        shade.Visible=false
+        tween(dialogScale,{Scale=.95},.16,Enum.EasingStyle.Sine,Enum.EasingDirection.In)
+        tween(dialogFrame,{GroupTransparency=1,Position=dim(.5,0,.5,12)},.16,Enum.EasingStyle.Sine,Enum.EasingDirection.In)
+        local fade=tween(shade,{BackgroundTransparency=1},.16,Enum.EasingStyle.Sine)
+        fade.Completed:Once(function(state)
+            if alive and ticket==dialogTicket and state==Enum.PlaybackState.Completed then shade.Visible=false end
+        end)
         if fn then task.spawn(fn,value) end
     end
     button(modal,"Cancel",offset(14,120),offset(113,40),"field","text",function() dismiss(false) end)
@@ -851,10 +913,18 @@ function Hub.new(options)
         confirmButton.Text=o.ConfirmText or "Confirm"
         heading.Text=o.Title or "Confirm"
         message.Text=o.Content or o.Text or ""
+        dialogTicket=dialogTicket+1
+        closing=false
         answer=o.Callback
+        if not shade.Visible then
+            shade.BackgroundTransparency=1
+            dialogFrame.Position=dim(.5,0,.5,16)
+            dialogScale.Scale=.94
+        end
         shade.Visible=true
-        modal.Position=dim(.5,0,.5,10)
-        tween(modal,{Position=dim(.5,0,.5,0)})
+        tween(shade,{BackgroundTransparency=.35},.21,Enum.EasingStyle.Sine)
+        tween(dialogScale,{Scale=1},.28,Enum.EasingStyle.Cubic)
+        tween(dialogFrame,{GroupTransparency=0,Position=dim(.5,0,.5,0)},.28,Enum.EasingStyle.Cubic)
         if not shown then self:Open() end
     end
     local home=hub:Tab("Sincerity","home",0)
