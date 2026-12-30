@@ -161,7 +161,7 @@ function Hub.new(options)
     pill.Visible=false
     pill.BackgroundTransparency=.06
     make("UIStroke",pill,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Color=gold,Transparency=.62})
-    mark(pill,offset(11,5),23)
+    local pillMark=mark(pill,offset(11,5),23)
     local fps=label(pill,"— FPS",offset(38,0),offset(68,33),12,gold,true,mid)
     local divider=block(pill,offset(110,9),offset(1,15),rgb("65553D"))
     local ping=label(pill,"— ms",offset(114,0),offset(68,33),12,white,true,mid)
@@ -1291,60 +1291,101 @@ function Hub.new(options)
     local splash=make("ScreenGui",gui,{Name="SincerityIntro",ResetOnSpawn=false,DisplayOrder=76,IgnoreGuiInset=true,
         ScreenInsets=Enum.ScreenInsets.None,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
     table.insert(links,{Disconnect=function() splash:Destroy() end})
-    local curtain=block(splash,offset(0,0),full,rgb("110F0C"))
-    gradient(curtain,white,rgb("AA9881"),65)
-    local stage=layer(curtain,dim(.5,0,.5,0),offset(460,184))
-    stage.AnchorPoint=center
-    local introScale=make("UIScale",stage)
-    local function fitIntro() introScale.Scale=math.clamp(curtain.AbsoluteSize.X/475,.5,1.18) end
-    curtain:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitIntro)
-    fitIntro()
-    local wing=mark(stage,offset(230,66),88)
-    wing.AnchorPoint=center
-    wing.ImageTransparency=1
-    wing.Rotation=-13
-    local wingScale=make("UIScale",wing,{Scale=.64})
+    local curtain=block(splash,offset(0,0),full,white)
+    local keypoint=ColorSequenceKeypoint.new
+    local wash=make("UIGradient",curtain,{Rotation=28,Offset=Vector2.new(-.36,0),
+        Color=ColorSequence.new({
+            keypoint(0,rgb("0C0A12")),keypoint(.36,rgb("21151B")),
+            keypoint(.53,rgb("422419")),keypoint(.81,rgb("171018")),keypoint(1,rgb("090910"))
+        })})
     local word="Sincerity Hub"
-    local width=Text:GetTextSize(word,44,bold,Vector2.new(900,100)).X
+    local function measure(str)
+        return Text:GetTextSize(str,48,bold,Vector2.new(1200,100)).X
+    end
+    local width=measure(word)
+    local clip=layer(curtain,dim(.5,44,.5,0),offset(width+12,72))
+    clip.AnchorPoint=center
+    clip.ClipsDescendants=true
+    local scale=make("UIScale",clip,{Scale=.01})
     local letters={}
+    local titleGlint=rgb("FFD078")
     for i=1,#word do
         local ch=word:sub(i,i)
         if ch~=" " then
-            local edge=Text:GetTextSize(word:sub(1,i),44,bold,Vector2.new(900,100)).X
-            local cw=Text:GetTextSize(ch,44,bold,Vector2.new(100,100)).X
-            local x=math.round((460-width)/2+edge-cw/2)
-            local glyph=label(stage,ch,offset(x,158),offset(cw+14,64),44,i<10 and rgb("FFF5DB") or rgb("FFD789"),true,mid)
+            local cw=measure(ch)
+            local x=6+measure(word:sub(1,i))-cw/2
+            local tint=i<10 and rgb("FFF3D9") or rgb("FFC459")
+            local glyph=label(clip,ch,offset(x,108),offset(cw+14,68),48,tint,true,mid)
             glyph.AnchorPoint=center
             glyph.TextTransparency=1
-            glyph.Rotation=5
-            table.insert(letters,{glyph,x})
+            table.insert(letters,{glyph=glyph,x=x,tint=tint})
         end
     end
+    local wing=mark(curtain,dim(.5,0,.5,0),132)
+    wing.AnchorPoint=center
+    wing.ImageTransparency=1
+    local point=NumberSequenceKeypoint.new
+    local reveal=make("UIGradient",wing,{Rotation=-42,Offset=Vector2.new(-1,1),
+        Transparency=NumberSequence.new({point(0,0),point(.38,0),point(.66,1),point(1,1)})})
+    local function smooth(v) return v*v*(3-2*v) end
+    -- A single clock keeps the stagger and handoff in sync even on slower displays.
     task.defer(function()
         if not alive then return end
-        tween(wingScale,{Scale=1},.88)
-        tween(wing,{Rotation=0,Position=offset(230,53),ImageTransparency=0},.82)
-        task.wait(.18)
-        if alive then task.spawn(restore) end
-        for _,pair in ipairs(letters) do
+        local start=os.clock()
+        local restored,opening=false,false
+        local t=0
+        local function phase(at,duration) return math.clamp((t-at)/duration,0,1) end
+        tween(wash,{Offset=Vector2.new(.32,0)},2.35,Enum.EasingStyle.Sine)
+        tween(reveal,{Offset=Vector2.new(1,-1)},.64,Enum.EasingStyle.Sine)
+        repeat
+            RS.RenderStepped:Wait()
             if not alive then return end
-            tween(pair[1],{TextTransparency=0,Position=offset(pair[2],134),Rotation=0},.58)
-            task.wait(.049)
-        end
-        task.wait(.78)
-        if not alive then return end
-        tween(wing,{ImageTransparency=1,Position=offset(230,36)},.42,Enum.EasingStyle.Sine)
-        for _,pair in ipairs(letters) do tween(pair[1],{TextTransparency=1,Position=offset(pair[2],121)},.38,Enum.EasingStyle.Sine) end
-        task.wait(.23)
-        if not alive then return end
-        tween(curtain,{BackgroundTransparency=1},.44,Enum.EasingStyle.Sine)
-        starting=false
+            t=os.clock()-start
+            if not restored and t>=.18 then
+                restored=true
+                task.spawn(restore)
+                if not alive then return end
+            end
+            if not opening and t>=1.97 then
+                opening=true
+                starting=false
+                resize()
+                hub:Open()
+            end
+            local size=curtain.AbsoluteSize
+            local fit=math.max(.1,math.min(1.35,(size.X-36)/(width+96),size.Y/230))
+            if scale.Scale~=fit then
+                scale.Scale=fit
+                clip.Position=dim(.5,44*fit,.5,0)
+            end
+            local rise=1-(1-phase(0,.64))^4
+            local spread=smooth(phase(.43,.64))
+            local fly=smooth(phase(1.78,.63))
+            local arc=4*fly*(1-fly)
+            local x=size.X/2-(width/2+8)*fit*spread
+            local y=size.Y/2+fit*24*(1-rise)
+            local side=fit*(86+50*rise-64*spread)
+            -- Track the actual badge in screen space, including mobile safe areas.
+            local target=pillMark.AbsolutePosition-curtain.AbsolutePosition+pillMark.AbsoluteSize*.5
+            wing.Position=offset(x+(target.X-x)*fly-42*arc*fit,y+(target.Y-y)*fly)
+            side=side+(23-side)*fly+12*arc*fit
+            wing.Size=offset(side,side)
+            wing.Rotation=-32*(1-rise)+10*math.sin(math.pi*spread)-19*arc
+            wing.ImageTransparency=1-phase(0,.23)
+            curtain.BackgroundTransparency=smooth(phase(1.92,.49))
+            for i,item in ipairs(letters) do
+                local delay=(i-1)*.036
+                local enter=1-(1-phase(.69+delay,.44))^4
+                local leave=smooth(phase(1.65+delay*.52,.31))
+                local shine=math.max(0,1-math.abs(t-1.16-delay)/.18)
+                local glyph=item.glyph
+                glyph.Position=offset(item.x,36+72*(1-enter)-62*leave)
+                glyph.TextTransparency=1-enter*(1-leave)
+                glyph.TextColor3=item.tint:Lerp(titleGlint,shine):Lerp(white,shine^4)
+            end
+        until t>=2.41
+        if starting then splash:Destroy() return end
         pill.Visible=true
-        resize()
-        pill.Position=dim(.5,0,0,-36)
-        tween(pill,{Position=dim(.5,0,0,screen.AbsoluteSize.X<680 and 46 or 6)},.54)
-        hub:Open()
-        task.wait(.48)
         splash:Destroy()
         introDone=true
         showAutoloadNotice()
