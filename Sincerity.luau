@@ -1291,102 +1291,171 @@ function Hub.new(options)
     local splash=make("ScreenGui",gui,{Name="SincerityIntro",ResetOnSpawn=false,DisplayOrder=76,IgnoreGuiInset=true,
         ScreenInsets=Enum.ScreenInsets.None,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
     table.insert(links,{Disconnect=function() splash:Destroy() end})
-    local curtain=block(splash,offset(0,0),full,white)
-    local keypoint=ColorSequenceKeypoint.new
-    local wash=make("UIGradient",curtain,{Rotation=28,Offset=Vector2.new(-.36,0),
-        Color=ColorSequence.new({
-            keypoint(0,rgb("0C0A12")),keypoint(.36,rgb("21151B")),
-            keypoint(.53,rgb("422419")),keypoint(.81,rgb("171018")),keypoint(1,rgb("090910"))
-        })})
-    local word="Sincerity Hub"
-    local function measure(str)
-        return Text:GetTextSize(str,48,bold,Vector2.new(1200,100)).X
-    end
-    local width=measure(word)
-    local clip=layer(curtain,dim(.5,44,.5,0),offset(width+12,72))
-    clip.AnchorPoint=center
-    clip.ClipsDescendants=true
-    local scale=make("UIScale",clip,{Scale=.01})
-    local letters={}
-    local titleGlint=rgb("FFD078")
-    for i=1,#word do
-        local ch=word:sub(i,i)
-        if ch~=" " then
-            local cw=measure(ch)
-            local x=6+measure(word:sub(1,i))-cw/2
-            local tint=i<10 and rgb("FFF3D9") or rgb("FFC459")
-            local glyph=label(clip,ch,offset(x,108),offset(cw+14,68),48,tint,true,mid)
-            glyph.AnchorPoint=center
-            glyph.TextTransparency=1
-            table.insert(letters,{glyph=glyph,x=x,tint=tint})
+    -- The stage is transparent. Two opaque leaves form the backdrop and part
+    -- along the same diagonal as the negative space in the wing.
+    local opening=false
+    local function playIntro()
+        local stage=layer(splash,offset(0,0),full)
+        local k,n=ColorSequenceKeypoint.new,NumberSequenceKeypoint.new
+        local angle=math.rad(-24)
+        local sin,cos=math.sin(angle),math.cos(angle)
+        local night,bronze,honey=rgb("09080F"),rgb("41202A"),rgb("FFCC76")
+        local leaves={}
+        for _,sign in ipairs({-1,1}) do
+            local leaf=block(stage,offset(0,0),offset(0,0),white)
+            leaf.AnchorPoint=center
+            leaf.Rotation=-24
+            local wash=make("UIGradient",leaf,{Rotation=sign<0 and 90 or -90,
+                Color=ColorSequence.new({k(0,night),k(.56,rgb("130E19")),k(.88,rgb("291722")),k(1,bronze)})})
+            local silk=mark(leaf,dim(.5,0,.5,0),1)
+            silk.AnchorPoint=center
+            silk.Rotation=sign<0 and 24 or 204
+            silk.ImageTransparency=1
+            make("UIGradient",silk,{Rotation=40,Color=ColorSequence.new({
+                k(0,rgb("511D23")),k(.38,honey),k(.63,rgb("A54627")),k(1,night)})})
+            local rim=block(leaf,dim(.5,0,sign<0 and 1 or 0,0),dim(1,0,0,3),white)
+            rim.AnchorPoint=Vector2.new(.5,sign<0 and 1 or 0)
+            rim.BackgroundTransparency=1
+            local edge=make("UIGradient",rim,{Color=ColorSequence.new({
+                k(0,bronze),k(.35,honey),k(.5,white),k(.65,honey),k(1,bronze)}),
+                Transparency=NumberSequence.new({n(0,1),n(.5,0),n(1,1)})})
+            table.insert(leaves,{sign=sign,leaf=leaf,silk=silk,rim=rim,edge=edge,wash=wash})
         end
-    end
-    local wing=mark(curtain,dim(.5,0,.5,0),132)
-    wing.AnchorPoint=center
-    wing.ImageTransparency=1
-    local point=NumberSequenceKeypoint.new
-    local reveal=make("UIGradient",wing,{Rotation=-42,Offset=Vector2.new(-1,1),
-        Transparency=NumberSequence.new({point(0,0),point(.38,0),point(.66,1),point(1,1)})})
-    local function smooth(v) return v*v*(3-2*v) end
-    -- A single clock keeps the stagger and handoff in sync even on slower displays.
-    task.defer(function()
-        if not alive then return end
-        local start=os.clock()
-        local restored,opening=false,false
-        local t=0
-        local function phase(at,duration) return math.clamp((t-at)/duration,0,1) end
-        tween(wash,{Offset=Vector2.new(.32,0)},2.35,Enum.EasingStyle.Sine)
-        tween(reveal,{Offset=Vector2.new(1,-1)},.64,Enum.EasingStyle.Sine)
-        repeat
-            RS.RenderStepped:Wait()
-            if not alive then return end
-            t=os.clock()-start
-            if not restored and t>=.18 then
-                restored=true
-                task.spawn(restore)
-                if not alive then return end
+
+        local wing=mark(stage,dim(.5,0,.5,0),1)
+        wing.AnchorPoint=center
+        wing.ImageTransparency=1
+        local foil=make("UIGradient",wing,{Rotation=25,Color=ColorSequence.new({
+            k(0,rgb("A04B28")),k(.34,honey),k(.48,white),k(.65,rgb("EA9142")),k(1,white)})})
+        local shine=mark(wing,offset(0,0),1)
+        shine.Size=full
+        shine.ImageTransparency=1
+        local glint=make("UIGradient",shine,{Rotation=24,Transparency=NumberSequence.new({
+            n(0,1),n(.38,1),n(.5,0),n(.62,1),n(1,1)})})
+
+        local word="Sincerity Hub"
+        local function measure(str)
+            return Text:GetTextSize(str,60,bold,Vector2.new(1600,120)).X
+        end
+        local width=measure(word)
+        local clip=layer(stage,dim(.5,0,.5,0),offset(width+120,88))
+        clip.AnchorPoint=center
+        clip.ClipsDescendants=true
+        local titleScale=make("UIScale",clip)
+        local letters={}
+        for i=1,#word do
+            local ch=word:sub(i,i)
+            if ch~=" " then
+                local cw=measure(ch)
+                local x=measure(word:sub(1,i))-cw/2-width/2
+                local tint=i<10 and rgb("FFF5E3") or honey
+                local glyph=label(clip,ch,offset(0,140),offset(cw+14,84),60,tint,true,mid)
+                glyph.AnchorPoint=center
+                glyph.TextTransparency=1
+                table.insert(letters,{glyph=glyph,x=x,tint=tint})
             end
-            if not opening and t>=1.97 then
+        end
+        local function ease(v) return v*v*(3-2*v) end
+        local function blend(a,b,v) return a+(b-a)*v end
+        local time=0
+        local function phase(at,duration) return math.clamp((time-at)/duration,0,1) end
+        local start=os.clock()
+        local span,depth,fit=0,0,1
+        local previous
+        repeat
+            if not alive then return end
+            time=os.clock()-start
+            if not opening and time>=2.34 then
                 opening=true
                 starting=false
                 resize()
                 hub:Open()
             end
-            local size=curtain.AbsoluteSize
-            local fit=math.max(.1,math.min(1.35,(size.X-36)/(width+96),size.Y/230))
-            if scale.Scale~=fit then
-                scale.Scale=fit
-                clip.Position=dim(.5,44*fit,.5,0)
+
+            local size=stage.AbsoluteSize
+            local cx,cy=size.X/2,size.Y/2
+            if previous~=size then
+                previous=size
+                -- Project all four screen corners onto the rotated axes.
+                span=size.X*cos-size.Y*sin+12
+                depth=(size.Y*cos-size.X*sin)/2+6
+                fit=math.max(.1,math.min(1.48,(size.X-36)/(width+24),size.Y/282))
+                for _,part in ipairs(leaves) do
+                    part.leaf.Size=offset(span,depth+4)
+                    local side=math.min(depth*.74,span*.64)
+                    part.silk.Size=offset(side,side)
+                end
             end
-            local rise=1-(1-phase(0,.64))^4
-            local spread=smooth(phase(.43,.64))
-            local fly=smooth(phase(1.78,.63))
-            local arc=4*fly*(1-fly)
-            local x=size.X/2-(width/2+8)*fit*spread
-            local y=size.Y/2+fit*24*(1-rise)
-            local side=fit*(86+50*rise-64*spread)
-            -- Track the actual badge in screen space, including mobile safe areas.
-            local target=pillMark.AbsolutePosition-curtain.AbsolutePosition+pillMark.AbsoluteSize*.5
-            wing.Position=offset(x+(target.X-x)*fly-42*arc*fit,y+(target.Y-y)*fly)
-            side=side+(23-side)*fly+12*arc*fit
+
+            local pull=1-(1-ease(phase(.19,.89)))^3
+            local lift=ease(phase(.78,.56))
+            local split=ease(phase(2.35,.76))
+            local flight=ease(phase(2.19,.92))
+            local arc=4*flight*(1-flight)
+            local slit=phase(.02,.23)*(1-phase(.27,.44))
+            local light=phase(2.04,.28)*(1-split)
+            for _,part in ipairs(leaves) do
+                local sign=part.sign
+                local d=sign*(depth/2+split*(depth+8))
+                part.leaf.Position=offset(cx-sin*d,cy+cos*d)
+                part.silk.Position=dim(.5+sign*(.39-.095*pull-.04*lift+.14*split),0,.5,0)
+                part.silk.ImageTransparency=1-(.24-.12*lift)*pull*(1-split)
+                part.wash.Offset=Vector2.new(0,-sign*.13*(1-pull+split))
+                part.edge.Offset=Vector2.new(1.45*phase(0,.69)-.72-.72*phase(.69,.25)+.38*light*sign,0)
+                part.rim.BackgroundTransparency=1-math.max(slit,light)
+            end
+
+            -- Macro detail resolves into the crest. A second highlight travels
+            -- only inside the silhouette, without emitting any particles.
+            local macro=math.max(size.X,size.Y)*1.32
+            local side=blend(macro,166*fit,pull)-54*fit*lift
+            local x=cx+(.5-phase(0,.55))*macro*.32*(1-pull)
+            local y=cy-41*fit*lift+16*fit*math.sin(math.pi*pull)
+            local target=pillMark.AbsolutePosition-stage.AbsolutePosition+pillMark.AbsoluteSize*.5
+            wing.Position=offset(blend(x,target.X,flight)-fit*78*arc,blend(y,target.Y,flight)+fit*18*arc)
+            side=blend(side,23,flight)+fit*22*arc
             wing.Size=offset(side,side)
-            wing.Rotation=-32*(1-rise)+10*math.sin(math.pi*spread)-19*arc
-            wing.ImageTransparency=1-phase(0,.23)
-            curtain.BackgroundTransparency=smooth(phase(1.92,.49))
+            wing.Rotation=-15*(1-pull)+7*math.sin(math.pi*lift)-26*arc
+            wing.ImageTransparency=1-ease(phase(.08,.27))
+            foil.Offset=Vector2.new(blend(.94,-1.12,ease(phase(.08,1.14))),0)
+            shine.ImageTransparency=1-phase(.64,.22)*(1-flight)
+            glint.Offset=Vector2.new(-.95+1.9*phase(.79,.76),0)
+
+            local release=ease(phase(1.99,.39))
+            titleScale.Scale=fit*(1+.1*(1-lift)-.06*release)
+            clip.Position=dim(.5,0,.5,60*fit)
             for i,item in ipairs(letters) do
-                local delay=(i-1)*.036
-                local enter=1-(1-phase(.69+delay,.44))^4
-                local leave=smooth(phase(1.65+delay*.52,.31))
-                local shine=math.max(0,1-math.abs(t-1.16-delay)/.18)
+                local delay=(i-1)*.032
+                local enter=1-(1-phase(.89+delay,.48))^4
+                local leave=ease(phase(2.02+delay*.52,.31))
+                local gleam=math.max(0,1-math.abs(time-1.42-delay*1.35)/.2)
                 local glyph=item.glyph
-                glyph.Position=offset(item.x,36+72*(1-enter)-62*leave)
+                glyph.Position=offset(width/2+60+item.x*(1+.17*(1-enter)+.21*release),
+                    44+92*(1-enter)-86*leave)
                 glyph.TextTransparency=1-enter*(1-leave)
-                glyph.TextColor3=item.tint:Lerp(titleGlint,shine):Lerp(white,shine^4)
+                glyph.TextColor3=item.tint:Lerp(honey,gleam):Lerp(white,gleam^4)
             end
-        until t>=2.41
-        if starting then splash:Destroy() return end
-        pill.Visible=true
+            if time<3.11 then RS.RenderStepped:Wait() end
+        until time>=3.11
+        if not starting then pill.Visible=true end
+    end
+    task.delay(.18,function() if alive then restore() end end)
+    task.defer(function()
+        if not alive then return end
+        local ok,err=pcall(playIntro)
+        if not alive then return end
         splash:Destroy()
+        if not ok then
+            warn("Sincerity intro: "..tostring(err))
+            if not opening then
+                starting=false
+                pill.Visible=true
+                resize()
+                hub:Open()
+            elseif not starting then
+                pill.Visible=true
+            end
+        end
         introDone=true
         showAutoloadNotice()
     end)
